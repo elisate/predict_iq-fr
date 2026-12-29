@@ -1,0 +1,254 @@
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
+
+export interface Business {
+  id: number;
+  name: string;
+  code: string;
+  industry: string;
+  owner_name: string;
+  email: string;
+  is_active: boolean;
+  branches_count: number;
+  products_count: number;
+  records_count: number;
+  created_at: string;
+}
+
+export interface Branch {
+  id: number;
+  business: number;
+  business_name: string;
+  name: string;
+  code: string;
+  location: string;
+  region: string;
+  tier: string;
+}
+
+export interface Product {
+  id: number;
+  business: number;
+  business_name: string;
+  name: string;
+  sku: string;
+  category: string;
+  unit_cost: string;
+  unit_price: string;
+  unit_margin: string;
+}
+
+export interface BusinessRecord {
+  id: number;
+  business: number;
+  branch: number;
+  branch_name: string;
+  branch_code: string;
+  branch_location: string;
+  product: number;
+  product_name: string;
+  product_sku: string;
+  product_category: string;
+  record_date: string;
+  year: number;
+  month: number;
+  units_stocked: number;
+  units_sold: number;
+  marketing_spend: string;
+  investment_amount: string;
+  revenue: string;
+  cost: string;
+  profit: string;
+  roi_percent: number;
+  notes: string;
+}
+
+export interface BranchSummary {
+  branch_id: number;
+  branch_code: string;
+  branch_name: string;
+  branch_location: string;
+  region: string;
+  branch_tier: string;
+  total_predicted_profit: number;
+  total_recommended_investment: number;
+  branch_expected_roi_pct: number;
+  top_product_name: string;
+  top_product_category: string;
+  top_product_predicted_profit: number;
+  top_product_score: number;
+}
+
+export interface ProductPrediction {
+  branch_id: number;
+  branch_code: string;
+  branch_name: string;
+  branch_location: string;
+  region: string;
+  product_id: number;
+  product_sku: string;
+  product_name: string;
+  category: string;
+  last_month_profit: number;
+  predicted_profit: number;
+  recommended_investment: number;
+  expected_roi_pct: number;
+  invest_probability: number;
+  investment_score: number;
+}
+
+export interface PredictionResponse {
+  business_id: number | null;
+  target_period: string | null;
+  model_version: string;
+  artifact_path: string;
+  metrics: {
+    r2_score?: number;
+    mae?: number;
+    invest_accuracy?: number;
+    invest_precision?: number;
+    invest_recall?: number;
+    invest_f1?: number;
+    num_samples?: number;
+  };
+  branch_summaries: BranchSummary[];
+  predictions: ProductPrediction[];
+}
+
+export interface ModelTrainingRun {
+  id: number;
+  business: number | null;
+  business_name: string | null;
+  trained_at: string;
+  num_records: number;
+  num_training_samples: number;
+  profit_r2: number;
+  profit_mae: number;
+  train_r2: number;
+  invest_accuracy: number;
+  train_accuracy: number;
+  invest_precision: number;
+  invest_recall: number;
+  invest_f1: number;
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  fit_status: string;
+  model_version: string;
+  artifact_path: string;
+  promoted: boolean;
+  is_production: boolean;
+  previous_r2: number | null;
+  previous_mae: number | null;
+  evaluation_summary: string;
+  notes: string;
+}
+
+export interface AdminOverview {
+  total_businesses: number;
+  total_branches: number;
+  total_products: number;
+  total_records: number;
+  total_revenue: number;
+  total_profit: number;
+  businesses: Business[];
+  recent_model_runs: ModelTrainingRun[];
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options?.headers || {}) },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || JSON.stringify(data) || "Request failed");
+  }
+  return data as T;
+}
+
+export interface ApiRootInfo {
+  service: string;
+  database: string;
+  model_format: string;
+  endpoints: Record<string, string>;
+}
+
+export const api = {
+  getRoot: () => request<ApiRootInfo>("/"),
+  getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
+  getBusinesses: () => request<{ count: number; businesses: Business[] }>("/businesses/"),
+  createBusiness: (payload: Partial<Business>) =>
+    request<Business>("/businesses/", { method: "POST", body: JSON.stringify(payload) }),
+
+  getBranches: (businessId?: number) =>
+    request<{ count: number; branches: Branch[] }>(
+      businessId ? `/branches/?business_id=${businessId}` : "/branches/"
+    ),
+  createBranch: (payload: Partial<Branch>) =>
+    request<Branch>("/branches/", { method: "POST", body: JSON.stringify(payload) }),
+
+  getProducts: (businessId?: number) =>
+    request<{ count: number; products: Product[] }>(
+      businessId ? `/products/?business_id=${businessId}` : "/products/"
+    ),
+  createProduct: (payload: Partial<Product>) =>
+    request<Product>("/products/", { method: "POST", body: JSON.stringify(payload) }),
+
+  getRecords: (params: { business_id?: number; branch_id?: number; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params.business_id) q.set("business_id", String(params.business_id));
+    if (params.branch_id) q.set("branch_id", String(params.branch_id));
+    if (params.limit) q.set("limit", String(params.limit));
+    return request<{ total_count: number; records: BusinessRecord[] }>(`/records/?${q.toString()}`);
+  },
+  createRecord: (payload: Record<string, unknown>) =>
+    request<{ status: string; record: BusinessRecord; message: string }>("/records/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getPredictions: (params: {
+    business_id?: number;
+    branch_id?: number;
+    year?: number;
+    month?: number;
+  }) => {
+    const q = new URLSearchParams();
+    if (params.business_id) q.set("business_id", String(params.business_id));
+    if (params.branch_id) q.set("branch_id", String(params.branch_id));
+    if (params.year) q.set("year", String(params.year));
+    if (params.month) q.set("month", String(params.month));
+    return request<PredictionResponse>(`/predict/?${q.toString()}`);
+  },
+
+  retrainModel: (businessId?: number) =>
+    request<{ status: string; training_run: ModelTrainingRun }>("/retrain/", {
+      method: "POST",
+      body: JSON.stringify({ business_id: businessId ?? null }),
+    }),
+
+  runMonthlyRetrain: () =>
+    request<{
+      status: string;
+      results: Array<{
+        business_id: number;
+        business_code: string;
+        status: string;
+        promoted?: boolean;
+        evaluation_summary?: string;
+        reason?: string;
+      }>;
+    }>("/monthly-retrain/", { method: "POST", body: JSON.stringify({}) }),
+
+  generateDataset: () =>
+    request<{ status: string }>("/generate-dataset/", {
+      method: "POST",
+      body: JSON.stringify({ num_months: 24, reset_existing: true }),
+    }),
+
+  getModelRuns: (businessId?: number) =>
+    request<{ runs: ModelTrainingRun[] }>(
+      businessId ? `/model-runs/?business_id=${businessId}` : "/model-runs/"
+    ),
+};
