@@ -61,7 +61,7 @@ export function Layout() {
   useEffect(() => {
     api
       .getRoot()
-      .then(() => setApiOnline(true))
+      .then((res) => setApiOnline(Boolean(res.database_connected)))
       .catch(() => setApiOnline(false));
   }, []);
 

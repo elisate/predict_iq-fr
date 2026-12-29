@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { api, type Branch, type Business, type Product } from "../../api";
 import { Modal } from "../Modal";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 import { BusinessHeaderBar } from "./BusinessHeaderBar";
 
 interface CatalogPageProps {
@@ -25,9 +26,16 @@ export function CatalogPage({
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [page, setPage] = useState(1);
 
   const [branchModal, setBranchModal] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+  const [deletingBranch, setDeletingBranch] = useState<Branch | null>(null);
+
   const [productModal, setProductModal] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,9 +69,14 @@ export function CatalogPage({
 
   useEffect(() => {
     if (selectedBusinessId) {
+      setPage(1);
       loadCatalog(selectedBusinessId);
     }
   }, [selectedBusinessId]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, search, tierFilter, categoryFilter]);
 
   const categories = useMemo(() => {
     const s = new Set<string>();
@@ -104,16 +117,53 @@ export function CatalogPage({
     });
   }, [products, categoryFilter, search]);
 
-  async function handleAddBranch(e: React.FormEvent) {
+  const pagedBranches = filteredBranches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagedProducts = filteredProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  function openAddBranch() {
+    setEditingBranch(null);
+    setBranchForm({ name: "", code: "", location: "", region: "", tier: "Standard" });
+    setBranchModal(true);
+  }
+
+  function openEditBranch(b: Branch) {
+    setEditingBranch(b);
+    setBranchForm({ name: b.name, code: b.code, location: b.location, region: b.region, tier: b.tier });
+    setBranchModal(true);
+  }
+
+  function openAddProduct() {
+    setEditingProduct(null);
+    setProductForm({ name: "", sku: "", category: "Electronics", unit_cost: "", unit_price: "" });
+    setProductModal(true);
+  }
+
+  function openEditProduct(p: Product) {
+    setEditingProduct(p);
+    setProductForm({
+      name: p.name,
+      sku: p.sku,
+      category: p.category,
+      unit_cost: p.unit_cost,
+      unit_price: p.unit_price,
+    });
+    setProductModal(true);
+  }
+
+  async function handleSaveBranch(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedBusinessId) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await api.createBranch({ ...branchForm, business: selectedBusinessId });
-      setMessage(`Branch "${branchForm.name}" added.`);
-      setBranchForm({ name: "", code: "", location: "", region: "", tier: "Standard" });
+      if (editingBranch) {
+        await api.updateBranch(editingBranch.id, branchForm);
+        setMessage(`Branch "${branchForm.name}" updated.`);
+      } else {
+        await api.createBranch({ ...branchForm, business: selectedBusinessId });
+        setMessage(`Branch "${branchForm.name}" added.`);
+      }
       setBranchModal(false);
       await loadCatalog(selectedBusinessId);
       onRefreshBusinesses();
@@ -124,17 +174,55 @@ export function CatalogPage({
     }
   }
 
-  async function handleAddProduct(e: React.FormEvent) {
+  async function handleDeleteBranch() {
+    if (!deletingBranch || !selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteBranch(deletingBranch.id);
+      setMessage(`Branch "${deletingBranch.name}" deleted.`);
+      setDeletingBranch(null);
+      await loadCatalog(selectedBusinessId);
+      onRefreshBusinesses();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedBusinessId) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await api.createProduct({ ...productForm, business: selectedBusinessId });
-      setMessage(`Product "${productForm.name}" added.`);
-      setProductForm({ name: "", sku: "", category: "Electronics", unit_cost: "", unit_price: "" });
+      if (editingProduct) {
+        await api.updateProduct(editingProduct.id, productForm);
+        setMessage(`Product "${productForm.name}" updated.`);
+      } else {
+        await api.createProduct({ ...productForm, business: selectedBusinessId });
+        setMessage(`Product "${productForm.name}" added.`);
+      }
       setProductModal(false);
+      await loadCatalog(selectedBusinessId);
+      onRefreshBusinesses();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteProduct() {
+    if (!deletingProduct || !selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteProduct(deletingProduct.id);
+      setMessage(`Product "${deletingProduct.name}" deleted.`);
+      setDeletingProduct(null);
       await loadCatalog(selectedBusinessId);
       onRefreshBusinesses();
     } catch (err) {
@@ -152,12 +240,12 @@ export function CatalogPage({
         onChangeBusiness={onChangeBusiness}
         actions={
           activeTab === "branches" ? (
-            <button onClick={() => setBranchModal(true)} className="btn-ember flex items-center gap-1.5">
+            <button onClick={openAddBranch} className="btn-ember flex items-center gap-1.5">
               <Plus className="w-4 h-4" />
               <span>Add Branch</span>
             </button>
           ) : (
-            <button onClick={() => setProductModal(true)} className="btn-ember flex items-center gap-1.5">
+            <button onClick={openAddProduct} className="btn-ember flex items-center gap-1.5">
               <Plus className="w-4 h-4" />
               <span>Add Product</span>
             </button>
@@ -165,7 +253,7 @@ export function CatalogPage({
         }
       />
 
-      {/* Switch Tabs: Branches | Products */}
+      {/* Switch Tabs */}
       <div className="flex gap-1 border-b border-[var(--border-subtle)]">
         <button
           type="button"
@@ -208,13 +296,15 @@ export function CatalogPage({
         </div>
       )}
 
-      {/* Search & Tab-Specific Filter */}
+      {/* Search & Filters */}
       <div className="dtechel-card p-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
           <input
             className="dtechel-input !pl-9"
-            placeholder={activeTab === "branches" ? "Search branches, location, or code..." : "Search products, SKU, or category..."}
+            placeholder={
+              activeTab === "branches" ? "Search branches, location, or code..." : "Search products, SKU, or category..."
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -242,7 +332,6 @@ export function CatalogPage({
         )}
       </div>
 
-      {/* Active Tab Table */}
       {activeTab === "branches" ? (
         <div className="dtechel-card overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
@@ -258,21 +347,40 @@ export function CatalogPage({
                   <th className="px-4 py-2.5 text-left font-medium">Location</th>
                   <th className="px-4 py-2.5 text-left font-medium">Region</th>
                   <th className="px-4 py-2.5 text-left font-medium">Tier</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {filteredBranches.map((b) => (
+                {pagedBranches.map((b) => (
                   <tr key={b.id} className="hover:bg-[var(--bg-hover)]">
                     <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">{b.code}</td>
                     <td className="px-4 py-2.5 font-medium">{b.name}</td>
                     <td className="px-4 py-2.5 text-[var(--text-muted)]">{b.location}</td>
                     <td className="px-4 py-2.5 text-[var(--text-muted)]">{b.region}</td>
                     <td className="px-4 py-2.5 text-xs">{b.tier}</td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEditBranch(b)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-ember)] cursor-pointer"
+                          title="Edit"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingBranch(b)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
-                {filteredBranches.length === 0 && (
+                {pagedBranches.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--text-muted)]">
+                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--text-muted)]">
                       No matching branches.
                     </td>
                   </tr>
@@ -280,6 +388,7 @@ export function CatalogPage({
               </tbody>
             </table>
           </div>
+          <Pagination totalItems={filteredBranches.length} currentPage={page} onPageChange={setPage} />
         </div>
       ) : (
         <div className="dtechel-card overflow-hidden">
@@ -297,10 +406,11 @@ export function CatalogPage({
                   <th className="px-4 py-2.5 text-right font-medium">Unit Cost</th>
                   <th className="px-4 py-2.5 text-right font-medium">Unit Price</th>
                   <th className="px-4 py-2.5 text-right font-medium">Margin</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {filteredProducts.map((p) => (
+                {pagedProducts.map((p) => (
                   <tr key={p.id} className="hover:bg-[var(--bg-hover)]">
                     <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">{p.sku}</td>
                     <td className="px-4 py-2.5 font-medium">{p.name}</td>
@@ -310,11 +420,29 @@ export function CatalogPage({
                     <td className="px-4 py-2.5 text-right font-mono text-xs text-[var(--accent-emerald)]">
                       ${p.unit_margin}
                     </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEditProduct(p)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-ember)] cursor-pointer"
+                          title="Edit"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingProduct(p)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
-                {filteredProducts.length === 0 && (
+                {pagedProducts.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--text-muted)]">
+                    <td colSpan={7} className="px-4 py-8 text-center text-[var(--text-muted)]">
                       No matching products.
                     </td>
                   </tr>
@@ -322,12 +450,17 @@ export function CatalogPage({
               </tbody>
             </table>
           </div>
+          <Pagination totalItems={filteredProducts.length} currentPage={page} onPageChange={setPage} />
         </div>
       )}
 
-      {/* Add Branch Modal */}
-      <Modal open={branchModal} title="Add Branch" onClose={() => setBranchModal(false)}>
-        <form onSubmit={handleAddBranch} className="space-y-3">
+      {/* Add / Edit Branch Modal */}
+      <Modal
+        open={branchModal}
+        title={editingBranch ? "Edit Branch" : "Add Branch"}
+        onClose={() => setBranchModal(false)}
+      >
+        <form onSubmit={handleSaveBranch} className="space-y-3">
           <input
             required
             className="dtechel-input"
@@ -377,15 +510,50 @@ export function CatalogPage({
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : "Save Branch"}
+              {busy ? "Saving..." : editingBranch ? "Update" : "Save"}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Add Product Modal */}
-      <Modal open={productModal} title="Add Product" onClose={() => setProductModal(false)}>
-        <form onSubmit={handleAddProduct} className="space-y-3">
+      {/* Delete Branch Modal */}
+      <Modal
+        open={Boolean(deletingBranch)}
+        title="Delete Branch"
+        onClose={() => setDeletingBranch(null)}
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Delete branch <strong>{deletingBranch?.name}</strong> and its records?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletingBranch(null)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDeleteBranch}
+              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
+            >
+              {busy ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Add / Edit Product Modal */}
+      <Modal
+        open={productModal}
+        title={editingProduct ? "Edit Product" : "Add Product"}
+        onClose={() => setProductModal(false)}
+      >
+        <form onSubmit={handleSaveProduct} className="space-y-3">
           <input
             required
             className="dtechel-input"
@@ -438,10 +606,41 @@ export function CatalogPage({
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : "Save Product"}
+              {busy ? "Saving..." : editingProduct ? "Update" : "Save"}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete Product Modal */}
+      <Modal
+        open={Boolean(deletingProduct)}
+        title="Delete Product"
+        onClose={() => setDeletingProduct(null)}
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Delete product <strong>{deletingProduct?.name}</strong> and its records?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletingProduct(null)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDeleteProduct}
+              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
+            >
+              {busy ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

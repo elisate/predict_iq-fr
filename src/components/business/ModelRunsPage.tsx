@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import { api, type Business, type ModelTrainingRun } from "../../api";
 import { ModelEvaluationModal } from "../ModelEvaluationModal";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 import { BusinessHeaderBar } from "./BusinessHeaderBar";
 
 interface ModelRunsPageProps {
@@ -18,6 +19,7 @@ export function ModelRunsPage({
   const [runs, setRuns] = useState<ModelTrainingRun[]>([]);
   const [fitFilter, setFitFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [selectedRun, setSelectedRun] = useState<ModelTrainingRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -68,6 +70,12 @@ export function ModelRunsPage({
       return true;
     });
   }, [runs, fitFilter, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [fitFilter, statusFilter, selectedBusinessId]);
+
+  const pagedRuns = filteredRuns.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -162,7 +170,7 @@ export function ModelRunsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filteredRuns.map((r) => (
+              {pagedRuns.map((r) => (
                 <tr key={r.id} className="hover:bg-[var(--bg-hover)]">
                   <td className="px-4 py-2.5 font-mono text-xs">{r.model_version}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">
@@ -208,7 +216,7 @@ export function ModelRunsPage({
                   </td>
                 </tr>
               ))}
-              {filteredRuns.length === 0 && (
+              {pagedRuns.length === 0 && (
                 <tr>
                   <td colSpan={9} className="px-4 py-8 text-center text-[var(--text-muted)]">
                     No matching training runs.
@@ -218,6 +226,7 @@ export function ModelRunsPage({
             </tbody>
           </table>
         </div>
+        <Pagination totalItems={filteredRuns.length} currentPage={page} onPageChange={setPage} />
       </div>
 
       <ModelEvaluationModal run={selectedRun} onClose={() => setSelectedRun(null)} />

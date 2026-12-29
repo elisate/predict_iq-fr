@@ -70,6 +70,9 @@ export interface BranchSummary {
   region: string;
   branch_tier: string;
   total_predicted_profit: number;
+  branch_status: "PROFIT" | "LOSS";
+  avg_sell_through_pct: number;
+  customer_behavior_note: string;
   total_recommended_investment: number;
   branch_expected_roi_pct: number;
   top_product_name: string;
@@ -90,6 +93,11 @@ export interface ProductPrediction {
   category: string;
   last_month_profit: number;
   predicted_profit: number;
+  outcome_status: "PROFIT" | "LOSS";
+  action_recommendation: string;
+  location_fit: string;
+  sell_through_pct: number;
+  profit_momentum: number;
   recommended_investment: number;
   expected_roi_pct: number;
   invest_probability: number;
@@ -98,7 +106,9 @@ export interface ProductPrediction {
 
 export interface PredictionResponse {
   business_id: number | null;
+  horizon: "monthly" | "weekly";
   target_period: string | null;
+  target_label: string;
   model_version: string;
   artifact_path: string;
   metrics: {
@@ -110,6 +120,7 @@ export interface PredictionResponse {
     invest_f1?: number;
     num_samples?: number;
   };
+  best_location: BranchSummary | null;
   branch_summaries: BranchSummary[];
   predictions: ProductPrediction[];
 }
@@ -160,6 +171,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(options?.headers || {}) },
     ...options,
   });
+  if (res.status === 204) {
+    return undefined as T;
+  }
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || JSON.stringify(data) || "Request failed");
@@ -170,6 +184,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export interface ApiRootInfo {
   service: string;
   database: string;
+  database_connected: boolean;
   model_format: string;
   endpoints: Record<string, string>;
 }
@@ -180,6 +195,10 @@ export const api = {
   getBusinesses: () => request<{ count: number; businesses: Business[] }>("/businesses/"),
   createBusiness: (payload: Partial<Business>) =>
     request<Business>("/businesses/", { method: "POST", body: JSON.stringify(payload) }),
+  updateBusiness: (id: number, payload: Partial<Business>) =>
+    request<Business>(`/businesses/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteBusiness: (id: number) =>
+    request<void>(`/businesses/${id}/`, { method: "DELETE" }),
 
   getBranches: (businessId?: number) =>
     request<{ count: number; branches: Branch[] }>(
@@ -187,6 +206,10 @@ export const api = {
     ),
   createBranch: (payload: Partial<Branch>) =>
     request<Branch>("/branches/", { method: "POST", body: JSON.stringify(payload) }),
+  updateBranch: (id: number, payload: Partial<Branch>) =>
+    request<Branch>(`/branches/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteBranch: (id: number) =>
+    request<void>(`/branches/${id}/`, { method: "DELETE" }),
 
   getProducts: (businessId?: number) =>
     request<{ count: number; products: Product[] }>(
@@ -194,12 +217,16 @@ export const api = {
     ),
   createProduct: (payload: Partial<Product>) =>
     request<Product>("/products/", { method: "POST", body: JSON.stringify(payload) }),
+  updateProduct: (id: number, payload: Partial<Product>) =>
+    request<Product>(`/products/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteProduct: (id: number) =>
+    request<void>(`/products/${id}/`, { method: "DELETE" }),
 
   getRecords: (params: { business_id?: number; branch_id?: number; limit?: number }) => {
     const q = new URLSearchParams();
     if (params.business_id) q.set("business_id", String(params.business_id));
     if (params.branch_id) q.set("branch_id", String(params.branch_id));
-    if (params.limit) q.set("limit", String(params.limit));
+    q.set("limit", String(params.limit ?? 2000));
     return request<{ total_count: number; records: BusinessRecord[] }>(`/records/?${q.toString()}`);
   },
   createRecord: (payload: Record<string, unknown>) =>
@@ -207,18 +234,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateRecord: (id: number, payload: Record<string, unknown>) =>
+    request<BusinessRecord>(`/records/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteRecord: (id: number) =>
+    request<void>(`/records/${id}/`, { method: "DELETE" }),
 
   getPredictions: (params: {
     business_id?: number;
     branch_id?: number;
     year?: number;
     month?: number;
+    horizon?: "monthly" | "weekly";
   }) => {
     const q = new URLSearchParams();
     if (params.business_id) q.set("business_id", String(params.business_id));
     if (params.branch_id) q.set("branch_id", String(params.branch_id));
     if (params.year) q.set("year", String(params.year));
     if (params.month) q.set("month", String(params.month));
+    if (params.horizon) q.set("horizon", params.horizon);
     return request<PredictionResponse>(`/predict/?${q.toString()}`);
   },
 

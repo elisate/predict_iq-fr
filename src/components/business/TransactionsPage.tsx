@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import {
   api,
   type Branch,
@@ -8,6 +8,7 @@ import {
   type Product,
 } from "../../api";
 import { Modal } from "../Modal";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 import { BusinessHeaderBar } from "./BusinessHeaderBar";
 
 interface TransactionsPageProps {
@@ -30,9 +31,15 @@ export function TransactionsPage({
 
   const [branchFilter, setBranchFilter] = useState<string>("");
   const [productFilter, setProductFilter] = useState<string>("");
+  const [yearFilter, setYearFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [page, setPage] = useState(1);
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<BusinessRecord | null>(null);
+  const [viewingRecord, setViewingRecord] = useState<BusinessRecord | null>(null);
+  const [deletingRecord, setDeletingRecord] = useState<BusinessRecord | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +63,7 @@ export function TransactionsPage({
         api.getRecords({
           business_id: bizId,
           branch_id: branchFilter ? Number(branchFilter) : undefined,
-          limit: 100,
+          limit: 2500,
         }),
       ]);
       setBranches(bRes.branches);
@@ -76,14 +83,22 @@ export function TransactionsPage({
 
   useEffect(() => {
     if (selectedBusinessId) {
+      setPage(1);
       loadData(selectedBusinessId);
     }
   }, [selectedBusinessId, branchFilter]);
+
+  const years = useMemo(() => {
+    const s = new Set<number>();
+    records.forEach((r) => s.add(r.year));
+    return Array.from(s).sort((a, b) => b - a);
+  }, [records]);
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
     return records.filter((r) => {
       if (productFilter && String(r.product) !== productFilter) return false;
+      if (yearFilter && String(r.year) !== yearFilter) return false;
       if (
         q &&
         !r.product_name.toLowerCase().includes(q) &&
@@ -94,16 +109,53 @@ export function TransactionsPage({
       }
       return true;
     });
-  }, [records, productFilter, search]);
+  }, [records, productFilter, yearFilter, search]);
 
-  async function handleAddRecord(e: React.FormEvent) {
+  useEffect(() => {
+    setPage(1);
+  }, [productFilter, yearFilter, search]);
+
+  const paginatedRecords = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredRecords.slice(start, start + PAGE_SIZE);
+  }, [filteredRecords, page]);
+
+  function openAddModal() {
+    setEditingRecord(null);
+    setForm({
+      branch: branches[0] ? String(branches[0].id) : "",
+      product: products[0] ? String(products[0].id) : "",
+      record_date: new Date().toISOString().slice(0, 10),
+      units_stocked: "60",
+      units_sold: "50",
+      marketing_spend: "200",
+      notes: "",
+    });
+    setFormModalOpen(true);
+  }
+
+  function openEditModal(r: BusinessRecord) {
+    setEditingRecord(r);
+    setForm({
+      branch: String(r.branch),
+      product: String(r.product),
+      record_date: r.record_date,
+      units_stocked: String(r.units_stocked),
+      units_sold: String(r.units_sold),
+      marketing_spend: String(r.marketing_spend),
+      notes: r.notes || "",
+    });
+    setFormModalOpen(true);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedBusinessId) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await api.createRecord({
+      const payload = {
         business: selectedBusinessId,
         branch: Number(form.branch),
         product: Number(form.product),
@@ -112,10 +164,32 @@ export function TransactionsPage({
         units_sold: Number(form.units_sold),
         marketing_spend: Number(form.marketing_spend),
         notes: form.notes,
-      });
-      setMessage("Transaction saved to PostgreSQL.");
-      setForm((f) => ({ ...f, notes: "" }));
-      setModalOpen(false);
+      };
+      if (editingRecord) {
+        await api.updateRecord(editingRecord.id, payload);
+        setMessage("Transaction updated.");
+      } else {
+        await api.createRecord(payload);
+        setMessage("Transaction saved to PostgreSQL.");
+      }
+      setFormModalOpen(false);
+      await loadData(selectedBusinessId);
+      onRefreshBusinesses();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deletingRecord || !selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteRecord(deletingRecord.id);
+      setMessage("Transaction deleted.");
+      setDeletingRecord(null);
       await loadData(selectedBusinessId);
       onRefreshBusinesses();
     } catch (err) {
@@ -132,7 +206,7 @@ export function TransactionsPage({
         selectedBusinessId={selectedBusinessId}
         onChangeBusiness={onChangeBusiness}
         actions={
-          <button onClick={() => setModalOpen(true)} className="btn-ember flex items-center gap-1.5">
+          <button onClick={openAddModal} className="btn-ember flex items-center gap-1.5">
             <Plus className="w-4 h-4" />
             <span>Add Transaction</span>
           </button>
@@ -156,16 +230,12 @@ export function TransactionsPage({
           <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
           <input
             className="dtechel-input !pl-9"
-            placeholder="Search by product, branch, or date..."
+            placeholder="Search product, branch, or date..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <select
-          className="dtechel-input !w-52"
-          value={branchFilter}
-          onChange={(e) => setBranchFilter(e.target.value)}
-        >
+        <select className="dtechel-input !w-48" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
           <option value="">All Branches</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
@@ -173,15 +243,19 @@ export function TransactionsPage({
             </option>
           ))}
         </select>
-        <select
-          className="dtechel-input !w-52"
-          value={productFilter}
-          onChange={(e) => setProductFilter(e.target.value)}
-        >
+        <select className="dtechel-input !w-48" value={productFilter} onChange={(e) => setProductFilter(e.target.value)}>
           <option value="">All Products</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
+            </option>
+          ))}
+        </select>
+        <select className="dtechel-input !w-32" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+          <option value="">All Years</option>
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
             </option>
           ))}
         </select>
@@ -192,7 +266,7 @@ export function TransactionsPage({
         <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
           <h2 className="text-sm font-semibold">Transaction History</h2>
           <span className="text-xs text-[var(--text-muted)]">
-            Showing {filteredRecords.length} of {totalRecords}
+            {filteredRecords.length} of {totalRecords}
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -202,27 +276,55 @@ export function TransactionsPage({
                 <th className="px-4 py-2.5 text-left font-medium">Date</th>
                 <th className="px-4 py-2.5 text-left font-medium">Branch</th>
                 <th className="px-4 py-2.5 text-left font-medium">Product</th>
-                <th className="px-4 py-2.5 text-right font-medium">Stocked</th>
                 <th className="px-4 py-2.5 text-right font-medium">Sold</th>
                 <th className="px-4 py-2.5 text-right font-medium">Revenue</th>
                 <th className="px-4 py-2.5 text-right font-medium">Profit</th>
+                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filteredRecords.map((r) => (
+              {paginatedRecords.map((r) => (
                 <tr key={r.id} className="hover:bg-[var(--bg-hover)]">
                   <td className="px-4 py-2.5 text-[var(--text-muted)] whitespace-nowrap">{r.record_date}</td>
                   <td className="px-4 py-2.5">{r.branch_name}</td>
                   <td className="px-4 py-2.5 text-[var(--text-secondary)]">{r.product_name}</td>
-                  <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">{r.units_stocked}</td>
                   <td className="px-4 py-2.5 text-right">{r.units_sold}</td>
                   <td className="px-4 py-2.5 text-right">${Number(r.revenue).toFixed(2)}</td>
-                  <td className="px-4 py-2.5 text-right font-medium text-[var(--accent-emerald)]">
+                  <td
+                    className={`px-4 py-2.5 text-right font-medium ${
+                      Number(r.profit) <= 0 ? "text-[var(--accent-rose)]" : "text-[var(--accent-emerald)]"
+                    }`}
+                  >
                     ${Number(r.profit).toFixed(2)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => setViewingRecord(r)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="View"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => openEditModal(r)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-ember)] cursor-pointer"
+                        title="Edit"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setDeletingRecord(r)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
-              {filteredRecords.length === 0 && (
+              {paginatedRecords.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[var(--text-muted)]">
                     No matching transactions.
@@ -232,11 +334,16 @@ export function TransactionsPage({
             </tbody>
           </table>
         </div>
+        <Pagination totalItems={filteredRecords.length} currentPage={page} onPageChange={setPage} />
       </div>
 
-      {/* Add Transaction Modal */}
-      <Modal open={modalOpen} title="Add Transaction" onClose={() => setModalOpen(false)}>
-        <form onSubmit={handleAddRecord} className="space-y-3">
+      {/* Add / Edit Modal */}
+      <Modal
+        open={formModalOpen}
+        title={editingRecord ? "Edit Transaction" : "Add Transaction"}
+        onClose={() => setFormModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label className="block text-xs text-[var(--text-muted)] mb-1">Branch</label>
             <select
@@ -326,16 +433,105 @@ export function TransactionsPage({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => setFormModalOpen(false)}
               className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
             >
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : "Save Transaction"}
+              {busy ? "Saving..." : editingRecord ? "Update" : "Save"}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* View Modal */}
+      <Modal
+        open={Boolean(viewingRecord)}
+        title="Transaction Details"
+        onClose={() => setViewingRecord(null)}
+      >
+        {viewingRecord && (
+          <div className="space-y-3 text-sm tabular-nums">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)]">
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Date</div>
+                <div className="font-medium">{viewingRecord.record_date}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Branch</div>
+                <div className="font-medium">{viewingRecord.branch_name}</div>
+                <div className="text-xs text-[var(--text-muted)]">{viewingRecord.branch_location}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Product</div>
+                <div className="font-medium">{viewingRecord.product_name}</div>
+                <div className="text-xs text-[var(--text-muted)]">{viewingRecord.product_category}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Stocked / Sold</div>
+                <div className="font-medium">
+                  {viewingRecord.units_stocked} / {viewingRecord.units_sold}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Revenue</div>
+                <div className="font-medium">${Number(viewingRecord.revenue).toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Cost</div>
+                <div className="font-medium">${Number(viewingRecord.cost).toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Profit</div>
+                <div className="font-semibold text-[var(--accent-emerald)]">
+                  ${Number(viewingRecord.profit).toFixed(2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">ROI</div>
+                <div className="font-medium">{viewingRecord.roi_percent}%</div>
+              </div>
+            </div>
+            {viewingRecord.notes && (
+              <div className="text-xs text-[var(--text-muted)]">
+                <strong>Notes:</strong> {viewingRecord.notes}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={Boolean(deletingRecord)}
+        title="Delete Transaction"
+        onClose={() => setDeletingRecord(null)}
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Delete record for <strong>{deletingRecord?.product_name}</strong> on{" "}
+            <strong>{deletingRecord?.record_date}</strong>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletingRecord(null)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDelete}
+              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
+            >
+              {busy ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   type Business,
   type PredictionResponse,
 } from "../../api";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 import { BusinessHeaderBar } from "./BusinessHeaderBar";
 
 interface ForecastPageProps {
@@ -23,7 +24,10 @@ export function ForecastPage({
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
   const [branchFilter, setBranchFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [outcomeFilter, setOutcomeFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [horizon, setHorizon] = useState<"monthly" | "weekly">("monthly");
   const [targetYear, setTargetYear] = useState<string>("");
   const [targetMonth, setTargetMonth] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -40,6 +44,7 @@ export function ForecastPage({
           branch_id: branchFilter ? Number(branchFilter) : undefined,
           year: targetYear ? Number(targetYear) : undefined,
           month: targetMonth ? Number(targetMonth) : undefined,
+          horizon,
         }),
       ]);
       setBranches(bRes.branches);
@@ -54,7 +59,7 @@ export function ForecastPage({
     if (selectedBusinessId) {
       loadForecast(selectedBusinessId);
     }
-  }, [selectedBusinessId, branchFilter]);
+  }, [selectedBusinessId, branchFilter, horizon]);
 
   async function handleRetrain() {
     if (!selectedBusinessId) return;
@@ -87,6 +92,7 @@ export function ForecastPage({
     const q = search.trim().toLowerCase();
     return prediction.predictions.filter((p) => {
       if (categoryFilter && p.category !== categoryFilter) return false;
+      if (outcomeFilter && p.outcome_status !== outcomeFilter) return false;
       if (
         q &&
         !p.product_name.toLowerCase().includes(q) &&
@@ -97,7 +103,13 @@ export function ForecastPage({
       }
       return true;
     });
-  }, [prediction, categoryFilter, search]);
+  }, [prediction, categoryFilter, outcomeFilter, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [categoryFilter, outcomeFilter, search, branchFilter, horizon]);
+
+  const pagedProducts = filteredProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const totalPredProfit =
     prediction?.branch_summaries.reduce((acc, b) => acc + b.total_predicted_profit, 0) ?? 0;
@@ -111,6 +123,32 @@ export function ForecastPage({
         onChangeBusiness={onChangeBusiness}
         onRetrain={handleRetrain}
         busy={busy}
+        actions={
+          <div className="flex rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] p-0.5 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setHorizon("monthly")}
+              className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                horizon === "monthly"
+                  ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Next Month
+            </button>
+            <button
+              type="button"
+              onClick={() => setHorizon("weekly")}
+              className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                horizon === "weekly"
+                  ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Weekly
+            </button>
+          </div>
+        }
       />
 
       {message && (
@@ -128,27 +166,53 @@ export function ForecastPage({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
         <div className="dtechel-card p-4 flex items-center justify-between">
           <div>
-            <p className="text-xs text-[var(--text-muted)]">Profit ({prediction?.target_period ?? "—"})</p>
-            <p className="text-2xl font-semibold text-[var(--accent-emerald)] mt-1">
-              ${totalPredProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <p className="text-xs text-[var(--text-muted)]">
+              {prediction?.target_label || prediction?.target_period || "—"}
+            </p>
+            <p
+              className={`text-2xl font-semibold mt-1 ${
+                totalPredProfit <= 0 ? "text-[var(--accent-rose)]" : "text-[var(--accent-emerald)]"
+              }`}
+            >
+              {totalPredProfit <= 0 ? "-" : ""}$
+              {Math.abs(totalPredProfit).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+              {totalPredProfit <= 0 ? "Loss Projected" : "Profit Projected"}
             </p>
           </div>
-          <TrendingUp className="w-5 h-5 text-[var(--accent-emerald)]" />
+          <TrendingUp
+            className={`w-5 h-5 ${
+              totalPredProfit <= 0 ? "text-[var(--accent-rose)]" : "text-[var(--accent-emerald)]"
+            }`}
+          />
         </div>
         <div className="dtechel-card p-4 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs text-[var(--text-muted)]">Top Product</p>
+            <p className="text-xs text-[var(--text-muted)]">Best Location</p>
+            <p className="text-base font-semibold mt-1 truncate">
+              {prediction?.best_location ? prediction.best_location.branch_name : "—"}
+            </p>
+            <p className="text-xs text-[var(--text-muted)] truncate">
+              {prediction?.best_location
+                ? `${prediction.best_location.branch_location} · ${prediction.best_location.avg_sell_through_pct}% demand`
+                : ""}
+            </p>
+          </div>
+          <Store className="w-5 h-5 text-[var(--accent-emerald)] shrink-0" />
+        </div>
+        <div className="dtechel-card p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs text-[var(--text-muted)]">Top Product for Location</p>
             <p className="text-base font-semibold mt-1 truncate">{topRec ? topRec.product_name : "—"}</p>
-            <p className="text-xs text-[var(--text-muted)] truncate">{topRec ? topRec.branch_name : ""}</p>
+            <p className="text-xs text-[var(--text-muted)] truncate">
+              {topRec ? `${topRec.branch_name} · ${topRec.location_fit}` : ""}
+            </p>
           </div>
           <Package className="w-5 h-5 text-[var(--accent-ember)] shrink-0" />
-        </div>
-        <div className="dtechel-card p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-[var(--text-muted)]">Branches</p>
-            <p className="text-2xl font-semibold mt-1">{branches.length}</p>
-          </div>
-          <Store className="w-5 h-5 text-[var(--text-muted)]" />
         </div>
         <div className="dtechel-card p-4 flex items-center justify-between">
           <div>
@@ -156,6 +220,7 @@ export function ForecastPage({
             <p className="text-2xl font-semibold mt-1">
               {prediction?.metrics?.r2_score?.toFixed(3) ?? "—"}
             </p>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">{branches.length} branches</p>
           </div>
           <BarChart3 className="w-5 h-5 text-[var(--text-muted)]" />
         </div>
@@ -196,6 +261,15 @@ export function ForecastPage({
             </option>
           ))}
         </select>
+        <select
+          className="dtechel-input !w-36"
+          value={outcomeFilter}
+          onChange={(e) => setOutcomeFilter(e.target.value)}
+        >
+          <option value="">All Outcomes</option>
+          <option value="PROFIT">PROFIT</option>
+          <option value="LOSS">LOSS</option>
+        </select>
         <input
           type="number"
           className="dtechel-input !w-24"
@@ -225,37 +299,58 @@ export function ForecastPage({
         <>
           <div className="dtechel-card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
-              <h2 className="text-sm font-semibold">By Branch ({prediction.target_period})</h2>
+              <h2 className="text-sm font-semibold">By Branch ({prediction.target_label || prediction.target_period})</h2>
               <span className="text-xs text-[var(--text-muted)] font-mono">{prediction.model_version}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm tabular-nums">
                 <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
                   <tr>
-                    <th className="px-4 py-2.5 text-left font-medium">Branch</th>
-                    <th className="px-4 py-2.5 text-left font-medium">Location</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Profit</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Budget</th>
-                    <th className="px-4 py-2.5 text-right font-medium">ROI</th>
-                    <th className="px-4 py-2.5 text-left font-medium">Top Product</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Branch &amp; Location</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Outcome</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Forecast</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Sell-Through</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Best Product for Location</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Customer Behavior</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {prediction.branch_summaries.map((b) => (
                     <tr key={b.branch_id} className="hover:bg-[var(--bg-hover)]">
-                      <td className="px-4 py-3 font-medium">{b.branch_name}</td>
-                      <td className="px-4 py-3 text-[var(--text-muted)]">{b.branch_location}</td>
-                      <td className="px-4 py-3 text-right font-medium text-[var(--accent-emerald)]">
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{b.branch_name}</div>
+                        <div className="text-xs text-[var(--text-muted)]">{b.branch_location}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            b.branch_status === "LOSS"
+                              ? "bg-[var(--accent-rose)]/15 text-[var(--accent-rose)]"
+                              : "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                          }`}
+                        >
+                          {b.branch_status}
+                        </span>
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-medium ${
+                          b.branch_status === "LOSS"
+                            ? "text-[var(--accent-rose)]"
+                            : "text-[var(--accent-emerald)]"
+                        }`}
+                      >
                         ${b.total_predicted_profit.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="px-4 py-3 text-right text-[var(--text-secondary)]">
-                        ${b.total_recommended_investment.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <td className="px-4 py-3 text-right text-[var(--text-muted)]">
+                        {b.avg_sell_through_pct}%
                       </td>
-                      <td className="px-4 py-3 text-right text-[var(--text-muted)]">{b.branch_expected_roi_pct}%</td>
                       <td className="px-4 py-3">
                         <span className="px-2 py-0.5 rounded text-xs font-medium bg-[var(--accent-ember)]/15 text-[var(--accent-ember)]">
                           {b.top_product_name}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {b.customer_behavior_note}
                       </td>
                     </tr>
                   ))}
@@ -275,33 +370,56 @@ export function ForecastPage({
                   <tr>
                     <th className="px-4 py-2.5 text-left font-medium">Branch</th>
                     <th className="px-4 py-2.5 text-left font-medium">Product</th>
-                    <th className="px-4 py-2.5 text-left font-medium">Category</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Prior</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Outcome</th>
                     <th className="px-4 py-2.5 text-right font-medium">Forecast</th>
-                    <th className="px-4 py-2.5 text-right font-medium">ROI</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Sell-Through</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Recommendation</th>
                     <th className="px-4 py-2.5 text-right font-medium">Score</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {filteredProducts.slice(0, 40).map((p, idx) => (
+                  {pagedProducts.map((p, idx) => (
                     <tr key={`${p.branch_id}-${p.product_id}-${idx}`} className="hover:bg-[var(--bg-hover)]">
                       <td className="px-4 py-2.5">
                         <div className="font-medium">{p.branch_name}</div>
                         <div className="text-xs text-[var(--text-muted)]">{p.branch_location}</div>
                       </td>
-                      <td className="px-4 py-2.5 text-[var(--text-secondary)]">{p.product_name}</td>
-                      <td className="px-4 py-2.5 text-xs text-[var(--text-muted)]">{p.category}</td>
-                      <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">${p.last_month_profit.toFixed(2)}</td>
-                      <td className="px-4 py-2.5 text-right font-medium text-[var(--accent-emerald)]">
+                      <td className="px-4 py-2.5">
+                        <div className="text-[var(--text-secondary)]">{p.product_name}</div>
+                        <div className="text-xs text-[var(--text-muted)]">{p.category}</div>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            p.outcome_status === "LOSS"
+                              ? "bg-[var(--accent-rose)]/15 text-[var(--accent-rose)]"
+                              : "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                          }`}
+                        >
+                          {p.outcome_status}
+                        </span>
+                      </td>
+                      <td
+                        className={`px-4 py-2.5 text-right font-medium ${
+                          p.outcome_status === "LOSS"
+                            ? "text-[var(--accent-rose)]"
+                            : "text-[var(--accent-emerald)]"
+                        }`}
+                      >
                         ${p.predicted_profit.toFixed(2)}
                       </td>
-                      <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">{p.expected_roi_pct}%</td>
+                      <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">{p.sell_through_pct}%</td>
+                      <td className="px-4 py-2.5">
+                        <div className="text-xs font-medium">{p.action_recommendation}</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">{p.location_fit}</div>
+                      </td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs">{p.investment_score}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <Pagination totalItems={filteredProducts.length} currentPage={page} onPageChange={setPage} />
           </div>
         </>
       ) : (

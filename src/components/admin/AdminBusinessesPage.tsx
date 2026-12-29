@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { api, type Business } from "../../api";
 import { Modal } from "../Modal";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 
 export function AdminBusinessesPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [search, setSearch] = useState("");
   const [industryFilter, setIndustryFilter] = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [editingBiz, setEditingBiz] = useState<Business | null>(null);
+  const [viewingBiz, setViewingBiz] = useState<Business | null>(null);
+  const [deletingBiz, setDeletingBiz] = useState<Business | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,16 +63,60 @@ export function AdminBusinessesPage() {
     });
   }, [businesses, industryFilter, search]);
 
-  async function handleCreateBusiness(e: React.FormEvent) {
+  useEffect(() => {
+    setPage(1);
+  }, [industryFilter, search]);
+
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  function openAdd() {
+    setEditingBiz(null);
+    setForm({ name: "", code: "", industry: "Retail & Commerce", owner_name: "", email: "" });
+    setFormModalOpen(true);
+  }
+
+  function openEdit(b: Business) {
+    setEditingBiz(b);
+    setForm({
+      name: b.name,
+      code: b.code,
+      industry: b.industry,
+      owner_name: b.owner_name,
+      email: b.email,
+    });
+    setFormModalOpen(true);
+  }
+
+  async function handleSaveBusiness(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const created = await api.createBusiness(form);
-      setMessage(`Added ${created.name} (${created.code}).`);
-      setForm({ name: "", code: "", industry: "Retail & Commerce", owner_name: "", email: "" });
-      setModalOpen(false);
+      if (editingBiz) {
+        const updated = await api.updateBusiness(editingBiz.id, form);
+        setMessage(`Updated ${updated.name} (${updated.code}).`);
+      } else {
+        const created = await api.createBusiness(form);
+        setMessage(`Added ${created.name} (${created.code}).`);
+      }
+      setFormModalOpen(false);
+      await loadBusinesses();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deletingBiz) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteBusiness(deletingBiz.id);
+      setMessage(`Deleted ${deletingBiz.name}.`);
+      setDeletingBiz(null);
       await loadBusinesses();
     } catch (err) {
       setError((err as Error).message);
@@ -78,7 +129,7 @@ export function AdminBusinessesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-semibold">Businesses</h1>
-        <button onClick={() => setModalOpen(true)} className="btn-ember flex items-center gap-1.5">
+        <button onClick={openAdd} className="btn-ember flex items-center gap-1.5">
           <Plus className="w-4 h-4" />
           <span>Add Business</span>
         </button>
@@ -132,12 +183,12 @@ export function AdminBusinessesPage() {
                 <th className="px-4 py-2.5 text-left font-medium">Industry</th>
                 <th className="px-4 py-2.5 text-left font-medium">Owner</th>
                 <th className="px-4 py-2.5 text-right font-medium">Branches</th>
-                <th className="px-4 py-2.5 text-right font-medium">Products</th>
                 <th className="px-4 py-2.5 text-right font-medium">Records</th>
+                <th className="px-4 py-2.5 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filtered.map((b) => (
+              {paged.map((b) => (
                 <tr key={b.id} className="hover:bg-[var(--bg-hover)]">
                   <td className="px-4 py-3">
                     <div className="font-medium">{b.name}</div>
@@ -146,11 +197,35 @@ export function AdminBusinessesPage() {
                   <td className="px-4 py-3 text-[var(--text-secondary)]">{b.industry}</td>
                   <td className="px-4 py-3 text-[var(--text-muted)]">{b.owner_name || "—"}</td>
                   <td className="px-4 py-3 text-right">{b.branches_count}</td>
-                  <td className="px-4 py-3 text-right">{b.products_count}</td>
                   <td className="px-4 py-3 text-right">{b.records_count}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => setViewingBiz(b)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="View"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => openEdit(b)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-ember)] cursor-pointer"
+                        title="Edit"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setDeletingBiz(b)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {paged.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-[var(--text-muted)]">
                     No matching businesses.
@@ -160,10 +235,16 @@ export function AdminBusinessesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination totalItems={filtered.length} currentPage={page} onPageChange={setPage} />
       </div>
 
-      <Modal open={modalOpen} title="Add Business" onClose={() => setModalOpen(false)}>
-        <form onSubmit={handleCreateBusiness} className="space-y-3">
+      {/* Add / Edit Modal */}
+      <Modal
+        open={formModalOpen}
+        title={editingBiz ? "Edit Business" : "Add Business"}
+        onClose={() => setFormModalOpen(false)}
+      >
+        <form onSubmit={handleSaveBusiness} className="space-y-3">
           <input
             required
             className="dtechel-input"
@@ -200,16 +281,81 @@ export function AdminBusinessesPage() {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => setFormModalOpen(false)}
               className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
             >
               Cancel
             </button>
             <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : "Save Business"}
+              {busy ? "Saving..." : editingBiz ? "Update" : "Save"}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* View Modal */}
+      <Modal open={Boolean(viewingBiz)} title="Business Details" onClose={() => setViewingBiz(null)}>
+        {viewingBiz && (
+          <div className="grid grid-cols-2 gap-3 p-3 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-sm tabular-nums">
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Name</div>
+              <div className="font-medium">{viewingBiz.name}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Code</div>
+              <div className="font-mono text-xs">{viewingBiz.code}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Industry</div>
+              <div>{viewingBiz.industry}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Owner</div>
+              <div>{viewingBiz.owner_name || "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Email</div>
+              <div>{viewingBiz.email || "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Branches / Products / Records</div>
+              <div className="font-medium">
+                {viewingBiz.branches_count} / {viewingBiz.products_count} / {viewingBiz.records_count}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Delete Modal */}
+      <Modal
+        open={Boolean(deletingBiz)}
+        title="Delete Business"
+        onClose={() => setDeletingBiz(null)}
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Delete <strong>{deletingBiz?.name}</strong> and all its branches, products, and records?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletingBiz(null)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDelete}
+              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
+            >
+              {busy ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

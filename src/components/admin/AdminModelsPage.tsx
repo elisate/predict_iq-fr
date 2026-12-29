@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Database, Eye, RefreshCw, Search } from "lucide-react";
 import { api, type Business, type ModelTrainingRun } from "../../api";
 import { ModelEvaluationModal } from "../ModelEvaluationModal";
+import { PAGE_SIZE, Pagination } from "../Pagination";
 
 export function AdminModelsPage() {
   const [runs, setRuns] = useState<ModelTrainingRun[]>([]);
@@ -10,6 +11,7 @@ export function AdminModelsPage() {
   const [businessFilter, setBusinessFilter] = useState("");
   const [fitFilter, setFitFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [selectedRun, setSelectedRun] = useState<ModelTrainingRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -48,6 +50,12 @@ export function AdminModelsPage() {
       return true;
     });
   }, [runs, businessFilter, fitFilter, statusFilter, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [businessFilter, fitFilter, statusFilter, search]);
+
+  const pagedRuns = filteredRuns.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   async function handleMonthlyRetrain() {
     setBusy(true);
@@ -174,7 +182,7 @@ export function AdminModelsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filteredRuns.map((r) => (
+              {pagedRuns.map((r) => (
                 <tr key={r.id} className="hover:bg-[var(--bg-hover)]">
                   <td className="px-4 py-2.5">{r.business_name || "Global"}</td>
                   <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">{r.model_version}</td>
@@ -221,7 +229,7 @@ export function AdminModelsPage() {
                   </td>
                 </tr>
               ))}
-              {filteredRuns.length === 0 && (
+              {pagedRuns.length === 0 && (
                 <tr>
                   <td colSpan={10} className="px-4 py-8 text-center text-[var(--text-muted)]">
                     No matching runs.
@@ -231,6 +239,7 @@ export function AdminModelsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination totalItems={filteredRuns.length} currentPage={page} onPageChange={setPage} />
       </div>
 
       <ModelEvaluationModal run={selectedRun} onClose={() => setSelectedRun(null)} />
