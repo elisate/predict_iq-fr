@@ -91,9 +91,8 @@ export function Layout() {
 
       {/* Fixed Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] flex flex-col transition-transform duration-200 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-60 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] flex flex-col transition-transform duration-200 ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          }`}
       >
         <div className="h-14 px-5 border-b border-[var(--border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -127,10 +126,9 @@ export function Layout() {
                   end={item.end}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition ${
-                      isActive
-                        ? "bg-[var(--accent-ember)] text-[#faf8f4]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition ${isActive
+                      ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     }`
                   }
                 >
@@ -221,15 +219,6 @@ export function Layout() {
               <div className="text-[11px] text-[var(--text-muted)] capitalize">{user?.role}</div>
             </div>
           </div>
-
-          <button
-            onClick={handleLogout}
-            className="p-2 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
-            aria-label="Logout"
-            title="Sign out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
         </div>
       </header>
 

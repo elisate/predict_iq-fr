@@ -2,10 +2,15 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { api, type Business } from "./api";
 import { AuthProvider, useAuth, type UserRole } from "./auth";
-import { AdminDashboard } from "./components/AdminDashboard";
-import { BusinessDashboard } from "./components/BusinessDashboard";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./components/LoginPage";
+import { AdminBusinessesPage } from "./components/admin/AdminBusinessesPage";
+import { AdminModelsPage } from "./components/admin/AdminModelsPage";
+import { AdminOverviewPage } from "./components/admin/AdminOverviewPage";
+import { CatalogPage } from "./components/business/CatalogPage";
+import { ForecastPage } from "./components/business/ForecastPage";
+import { ModelRunsPage } from "./components/business/ModelRunsPage";
+import { TransactionsPage } from "./components/business/TransactionsPage";
 import { ThemeProvider } from "./theme";
 
 function ProtectedRoute({ children, allow }: { children: ReactNode; allow?: UserRole }) {
@@ -42,7 +47,7 @@ function AppRoutes() {
         setSelectedBusinessId((userBiz || res.businesses[0]).id);
       }
     } catch {
-      // Handled inside child views
+      // Handled inside child pages
     }
   }
 
@@ -54,7 +59,6 @@ function AppRoutes() {
     businesses,
     selectedBusinessId,
     onChangeBusiness: (id: number) => setSelectedBusinessId(id),
-    onRefreshBusinesses: () => refreshBusinesses(),
   };
 
   return (
@@ -71,12 +75,12 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        {/* Business Routes */}
+        {/* Business Sidebar Routes */}
         <Route
           index
           element={
             <ProtectedRoute allow="business">
-              <BusinessDashboard section="forecast" {...bizProps} />
+              <ForecastPage {...bizProps} />
             </ProtectedRoute>
           }
         />
@@ -84,7 +88,7 @@ function AppRoutes() {
           path="transactions"
           element={
             <ProtectedRoute allow="business">
-              <BusinessDashboard section="transactions" {...bizProps} />
+              <TransactionsPage {...bizProps} onRefreshBusinesses={() => refreshBusinesses()} />
             </ProtectedRoute>
           }
         />
@@ -92,7 +96,7 @@ function AppRoutes() {
           path="catalog"
           element={
             <ProtectedRoute allow="business">
-              <BusinessDashboard section="catalog" {...bizProps} />
+              <CatalogPage {...bizProps} onRefreshBusinesses={() => refreshBusinesses()} />
             </ProtectedRoute>
           }
         />
@@ -100,17 +104,17 @@ function AppRoutes() {
           path="models"
           element={
             <ProtectedRoute allow="business">
-              <BusinessDashboard section="models" {...bizProps} />
+              <ModelRunsPage {...bizProps} />
             </ProtectedRoute>
           }
         />
 
-        {/* Admin Routes */}
+        {/* Admin Sidebar Routes */}
         <Route
           path="admin"
           element={
             <ProtectedRoute allow="admin">
-              <AdminDashboard section="overview" />
+              <AdminOverviewPage />
             </ProtectedRoute>
           }
         />
@@ -118,7 +122,7 @@ function AppRoutes() {
           path="admin/businesses"
           element={
             <ProtectedRoute allow="admin">
-              <AdminDashboard section="businesses" />
+              <AdminBusinessesPage />
             </ProtectedRoute>
           }
         />
@@ -126,7 +130,7 @@ function AppRoutes() {
           path="admin/models"
           element={
             <ProtectedRoute allow="admin">
-              <AdminDashboard section="models" />
+              <AdminModelsPage />
             </ProtectedRoute>
           }
         />

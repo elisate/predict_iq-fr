@@ -732,24 +732,22 @@ export function BusinessDashboard({
                       <td className="px-4 py-2.5 text-right font-medium">{(r.invest_f1 * 100).toFixed(1)}%</td>
                       <td className="px-4 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            r.fit_status === "Best Fit"
-                              ? "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
-                              : r.fit_status === "Overfit"
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${r.fit_status === "Best Fit"
+                            ? "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                            : r.fit_status === "Overfit"
                               ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
                               : "bg-[var(--accent-rose)]/15 text-[var(--accent-rose)]"
-                          }`}
+                            }`}
                         >
                           {r.fit_status}
                         </span>
                       </td>
                       <td className="px-4 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            r.promoted
-                              ? "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
-                              : "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${r.promoted
+                            ? "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                            : "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+                            }`}
                         >
                           {r.is_production ? "Production" : r.promoted ? "Promoted" : "Rejected"}
                         </span>
