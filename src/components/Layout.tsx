@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -16,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import ogLogo from "../assets/og-logo.png";
-import { api } from "../api";
 import { useAuth } from "../auth";
 import { useTheme } from "../theme";
 
@@ -58,17 +57,9 @@ export function Layout() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+
   const location = useLocation();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    api
-      .getRoot()
-      .then((res) => setApiOnline(Boolean(res.database_connected)))
-      .catch(() => setApiOnline(false));
-  }, []);
-
   const navItems = user?.role === "admin" ? ADMIN_NAV : BUSINESS_NAV;
   const pageTitle = TITLES[location.pathname] || "Dashboard";
 
@@ -182,25 +173,6 @@ export function Layout() {
         </div>
 
         <div className="flex items-center gap-3">
-          <span
-            className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium ${apiOnline === true
-              ? "text-[var(--accent-emerald)]"
-              : apiOnline === false
-                ? "text-[var(--accent-rose)]"
-                : "text-[var(--text-muted)]"
-              }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${apiOnline === true
-                ? "bg-[var(--accent-emerald)]"
-                : apiOnline === false
-                  ? "bg-[var(--accent-rose)]"
-                  : "bg-[var(--text-muted)]"
-                }`}
-            />
-            {apiOnline === true ? "API Online" : apiOnline === false ? "API Offline" : "Checking..."}
-          </span>
-
           <button
             onClick={toggleTheme}
             className="p-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
