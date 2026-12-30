@@ -35,6 +35,8 @@ export interface Product {
   unit_cost: string;
   unit_price: string;
   unit_margin: string;
+  stock_quantity: number;
+  reorder_level: number;
 }
 
 export interface BusinessRecord {
@@ -69,9 +71,13 @@ export interface BranchSummary {
   branch_location: string;
   region: string;
   branch_tier: string;
+  total_predicted_revenue: number;
+  total_predicted_expenses: number;
   total_predicted_profit: number;
+  profit_margin_pct: number;
   branch_status: "PROFIT" | "LOSS";
   avg_sell_through_pct: number;
+  retention_pct: number;
   customer_behavior_note: string;
   total_recommended_investment: number;
   branch_expected_roi_pct: number;
@@ -109,6 +115,7 @@ export interface PredictionResponse {
   horizon: "monthly" | "weekly";
   target_period: string | null;
   target_label: string;
+  data_sufficiency_warning: string | null;
   model_version: string;
   artifact_path: string;
   metrics: {
@@ -123,6 +130,65 @@ export interface PredictionResponse {
   best_location: BranchSummary | null;
   branch_summaries: BranchSummary[];
   predictions: ProductPrediction[];
+  narrative_insights: string[];
+}
+
+export interface ExpenseRecord {
+  id: number;
+  business: number;
+  branch: number;
+  branch_name: string;
+  branch_location: string;
+  expense_date: string;
+  year: number;
+  month: number;
+  category: string;
+  amount: string;
+  notes: string;
+}
+
+export interface IntelligenceResponse {
+  available_years: number[];
+  branch_rankings: Array<{
+    branch_id: number;
+    branch_code: string;
+    branch_name: string;
+    branch_location: string;
+    total_revenue: number;
+    total_expenses: number;
+    net_profit: number;
+    profit_margin_pct: number;
+    sales_growth_pct: number;
+    customer_retention_pct: number;
+    inventory_turnover: number;
+  }>;
+  customer_segments: Array<{
+    segment: string;
+    transactions: number;
+    avg_spend: number;
+    avg_units: number;
+    retention_pct: number;
+  }>;
+  channel_preferences: Array<{
+    branch_name: string;
+    preferred_category: string;
+    primary_channel: string;
+    primary_payment: string;
+    returning_pct: number;
+  }>;
+  anomalies: Array<{
+    period: string;
+    branch_name: string;
+    product_name: string;
+    revenue: number;
+    cost: number;
+    profit: number;
+    reason: string;
+  }>;
+  expense_breakdown: Array<{
+    category: string;
+    total_amount: number;
+  }>;
 }
 
 export interface ModelTrainingRun {
@@ -156,6 +222,7 @@ export interface ModelTrainingRun {
 }
 
 export interface AdminOverview {
+  available_years: number[];
   total_businesses: number;
   total_branches: number;
   total_products: number;
@@ -191,7 +258,13 @@ export interface ApiRootInfo {
 
 export const api = {
   getRoot: () => request<ApiRootInfo>("/"),
-  getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
+  getAdminOverview: (params?: { year?: number; month?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.year) q.set("year", String(params.year));
+    if (params?.month) q.set("month", String(params.month));
+    const qs = q.toString();
+    return request<AdminOverview>(qs ? `/admin/overview/?${qs}` : "/admin/overview/");
+  },
   getBusinesses: () => request<{ count: number; businesses: Business[] }>("/businesses/"),
   createBusiness: (payload: Partial<Business>) =>
     request<Business>("/businesses/", { method: "POST", body: JSON.stringify(payload) }),
@@ -287,4 +360,39 @@ export const api = {
     request<{ runs: ModelTrainingRun[] }>(
       businessId ? `/model-runs/?business_id=${businessId}` : "/model-runs/"
     ),
+
+  getExpenses: (params: { business_id?: number; branch_id?: number; category?: string }) => {
+    const q = new URLSearchParams();
+    if (params.business_id) q.set("business_id", String(params.business_id));
+    if (params.branch_id) q.set("branch_id", String(params.branch_id));
+    if (params.category) q.set("category", params.category);
+    return request<{ total_count: number; expenses: ExpenseRecord[] }>(`/expenses/?${q.toString()}`);
+  },
+  createExpense: (payload: Record<string, unknown>) =>
+    request<ExpenseRecord>("/expenses/", { method: "POST", body: JSON.stringify(payload) }),
+  deleteExpense: (id: number) =>
+    request<void>(`/expenses/${id}/`, { method: "DELETE" }),
+
+  getIntelligence: (businessId?: number, year?: number, month?: number) => {
+    const q = new URLSearchParams();
+    if (businessId) q.set("business_id", String(businessId));
+    if (year) q.set("year", String(year));
+    if (month) q.set("month", String(month));
+    const qs = q.toString();
+    return request<IntelligenceResponse>(qs ? `/intelligence/?${qs}` : "/intelligence/");
+  },
+
+  getBiExportUrl: (params: {
+    business_id?: number;
+    year?: number;
+    month?: number;
+    format: "csv" | "json";
+  }) => {
+    const q = new URLSearchParams();
+    q.set("format", params.format);
+    if (params.business_id) q.set("business_id", String(params.business_id));
+    if (params.year) q.set("year", String(params.year));
+    if (params.month) q.set("month", String(params.month));
+    return `${API_BASE}/bi/export/?${q.toString()}`;
+  },
 };

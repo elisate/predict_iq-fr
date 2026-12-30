@@ -34,14 +34,18 @@ const ADMIN_NAV: NavItem[] = [
 ];
 
 const BUSINESS_NAV: NavItem[] = [
-  { to: "/", label: "Forecast", icon: TrendingUp, end: true },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/forecast", label: "Forecast", icon: TrendingUp },
+  { to: "/intelligence", label: "Intelligence", icon: Activity },
   { to: "/transactions", label: "Transactions", icon: Receipt },
   { to: "/catalog", label: "Branches & Products", icon: Store },
-  { to: "/models", label: "Model Runs", icon: Activity },
+  { to: "/models", label: "Model Runs", icon: Cpu },
 ];
 
 const TITLES: Record<string, string> = {
-  "/": "Monthly Forecast",
+  "/": "Dashboard",
+  "/forecast": "Monthly & Weekly Forecast",
+  "/intelligence": "Business Intelligence",
   "/transactions": "Transactions",
   "/catalog": "Branches & Products",
   "/models": "Model Runs",
@@ -98,10 +102,10 @@ export function Layout() {
           <div className="flex items-center gap-2.5">
             <img
               src={ogLogo}
-              alt="PredictIQ Logo"
+              alt="PREDICTIQ Logo"
               className="h-7 w-7 rounded object-contain bg-white p-0.5 border border-[var(--border-strong)]"
             />
-            <span className="text-sm font-semibold tracking-tight">PredictIQ</span>
+            <span className="text-sm font-bold tracking-wider">PREDICTIQ</span>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}

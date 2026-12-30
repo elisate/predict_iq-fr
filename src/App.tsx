@@ -8,7 +8,9 @@ import { AdminBusinessesPage } from "./components/admin/AdminBusinessesPage";
 import { AdminModelsPage } from "./components/admin/AdminModelsPage";
 import { AdminOverviewPage } from "./components/admin/AdminOverviewPage";
 import { CatalogPage } from "./components/business/CatalogPage";
+import { DashboardOverviewPage } from "./components/business/DashboardOverviewPage";
 import { ForecastPage } from "./components/business/ForecastPage";
+import { IntelligencePage } from "./components/business/IntelligencePage";
 import { ModelRunsPage } from "./components/business/ModelRunsPage";
 import { TransactionsPage } from "./components/business/TransactionsPage";
 import { ThemeProvider } from "./theme";
@@ -80,7 +82,26 @@ function AppRoutes() {
           index
           element={
             <ProtectedRoute allow="business">
+              <DashboardOverviewPage
+                businesses={businesses}
+                selectedBusinessId={selectedBusinessId}
+              />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="forecast"
+          element={
+            <ProtectedRoute allow="business">
               <ForecastPage {...bizProps} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="intelligence"
+          element={
+            <ProtectedRoute allow="business">
+              <IntelligencePage {...bizProps} />
             </ProtectedRoute>
           }
         />

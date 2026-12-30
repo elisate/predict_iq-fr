@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, Package, Search, Store, TrendingUp } from "lucide-react";
+import { AlertTriangle, BarChart3, Info, Package, Search, Store, TrendingUp } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   api,
   type Branch,
@@ -162,6 +172,13 @@ export function ForecastPage({
         </div>
       )}
 
+      {prediction?.data_sufficiency_warning && (
+        <div className="p-3 rounded-md border border-[var(--accent-amber)]/30 bg-[var(--accent-amber)]/10 text-[var(--accent-amber)] text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{prediction.data_sufficiency_warning}</span>
+        </div>
+      )}
+
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
         <div className="dtechel-card p-4 flex items-center justify-between">
@@ -297,6 +314,64 @@ export function ForecastPage({
 
       {prediction && prediction.branch_summaries.length > 0 ? (
         <>
+          {/* Narrative Insights */}
+          {prediction.narrative_insights && prediction.narrative_insights.length > 0 && (
+            <div className="dtechel-card p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <Info className="w-4 h-4 text-[var(--accent-ember)]" />
+                <span>Actionable Recommendations</span>
+              </div>
+              <ul className="space-y-1.5 text-sm text-[var(--text-secondary)]">
+                {prediction.narrative_insights.map((note, idx) => (
+                  <li key={idx} className="leading-relaxed">
+                    &bull; {note}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Recharts Revenue vs Expenses vs Profit */}
+          <div className="dtechel-card p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold">
+                Projected Revenue, Expenses &amp; Profit by Branch ({prediction.target_label || prediction.target_period})
+              </h2>
+              <span className="text-xs text-[var(--text-muted)] font-mono">Profit = Revenue - Expenses</span>
+            </div>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={prediction.branch_summaries}>
+                  <defs>
+                    <linearGradient id="fRev" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="fProf" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                  <XAxis dataKey="branch_name" tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--bg-card)",
+                      borderColor: "var(--border-strong)",
+                      color: "var(--text-primary)",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "12px" }} />
+                  <Area type="monotone" dataKey="total_predicted_revenue" name="Revenue ($)" stroke="#3b82f6" strokeWidth={2} fill="url(#fRev)" />
+                  <Area type="monotone" dataKey="total_predicted_expenses" name="Expenses ($)" stroke="#c94d12" strokeWidth={2} fillOpacity={0} />
+                  <Area type="monotone" dataKey="total_predicted_profit" name="Net Profit ($)" stroke="#10b981" strokeWidth={2.5} fill="url(#fProf)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
           <div className="dtechel-card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
               <h2 className="text-sm font-semibold">By Branch ({prediction.target_label || prediction.target_period})</h2>

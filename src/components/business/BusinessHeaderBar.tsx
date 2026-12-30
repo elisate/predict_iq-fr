@@ -4,7 +4,7 @@ import type { Business } from "../../api";
 interface BusinessHeaderBarProps {
   businesses: Business[];
   selectedBusinessId: number | null;
-  onChangeBusiness: (id: number) => void;
+  onChangeBusiness?: (id: number) => void;
   onRetrain?: () => void;
   busy?: boolean;
   actions?: React.ReactNode;
@@ -13,24 +13,24 @@ interface BusinessHeaderBarProps {
 export function BusinessHeaderBar({
   businesses,
   selectedBusinessId,
-  onChangeBusiness,
   onRetrain,
   busy,
   actions,
 }: BusinessHeaderBarProps) {
+  const activeBusiness = businesses.find((b) => b.id === selectedBusinessId) || businesses[0];
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <select
-        className="dtechel-input !w-64"
-        value={selectedBusinessId ?? ""}
-        onChange={(e) => onChangeBusiness(Number(e.target.value))}
-      >
-        {businesses.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name} ({b.code})
-          </option>
-        ))}
-      </select>
+      <div>
+        <div className="text-base font-semibold tracking-tight">
+          {activeBusiness ? activeBusiness.name : "Business Workspace"}
+        </div>
+        {activeBusiness && (
+          <div className="text-xs text-[var(--text-muted)]">
+            {activeBusiness.code} &middot; {activeBusiness.industry}
+          </div>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {actions}
