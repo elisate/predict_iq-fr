@@ -54,19 +54,8 @@ export function LoginPage({ onBusinessLogin }: LoginPageProps) {
             alt="Multi-branch business analytics"
             className="w-full max-w-xs mx-auto drop-shadow-sm"
           />
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Branch profit &amp; stock forecasting.
-            </h1>
-            <p className="text-sm text-[var(--text-muted)]">
-              Track sales, expenses, and demand across locations.
-            </p>
-          </div>
         </div>
 
-        <div className="text-xs text-[var(--text-muted)]">
-          Multi-Branch Operations &amp; Forecasting Platform
-        </div>
       </div>
 
       {/* Right Sign-in Panel */}
