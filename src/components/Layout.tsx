@@ -91,11 +91,13 @@ export function Layout() {
       >
         <div className="h-14 px-5 border-b border-[var(--border-subtle)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <img
-              src={ogLogo}
-              alt="PREDICTIQ Logo"
-              className="h-7 w-7 rounded object-contain bg-white p-0.5 border border-[var(--border-strong)]"
-            />
+            <div className="h-8 w-8 rounded-md bg-[var(--bg-card)] border border-[var(--border-strong)] flex items-center justify-center p-1 shrink-0">
+              <img
+                src={ogLogo}
+                alt="PREDICTIQ Logo"
+                className="h-full w-full object-contain brand-logo"
+              />
+            </div>
             <span className="text-sm font-bold tracking-wider">PREDICTIQ</span>
           </div>
           <button

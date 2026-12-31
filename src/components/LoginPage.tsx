@@ -37,25 +37,26 @@ export function LoginPage({ onBusinessLogin }: LoginPageProps) {
 
   return (
     <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] grid lg:grid-cols-2">
-      {/* Left Brand & unDraw Illustration Panel */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)]">
+      {/* Left Brand & Animated Illustration Panel */}
+      <div className="hidden lg:flex flex-col p-12 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)]">
         <div className="flex items-center gap-3">
-          <img
-            src={ogLogo}
-            alt="PREDICTIQ"
-            className="h-9 w-9 rounded object-contain bg-white p-0.5 border border-[var(--border-strong)]"
-          />
+          <div className="h-9 w-9 rounded-md bg-[var(--bg-card)] border border-[var(--border-strong)] flex items-center justify-center p-1.5 shrink-0">
+            <img
+              src={ogLogo}
+              alt="PREDICTIQ"
+              className="h-full w-full object-contain brand-logo"
+            />
+          </div>
           <span className="text-base font-bold tracking-wider">PREDICTIQ</span>
         </div>
 
-        <div className="max-w-md space-y-6">
+        <div className="flex-1 flex items-center justify-center">
           <img
             src={loginIllustration}
-            alt="Multi-branch business analytics"
-            className="w-full max-w-xs mx-auto drop-shadow-sm"
+            alt="Analytics illustration"
+            className="w-full max-w-md mx-auto drop-shadow-sm animate-float-slow"
           />
         </div>
-
       </div>
 
       {/* Right Sign-in Panel */}
@@ -71,11 +72,13 @@ export function LoginPage({ onBusinessLogin }: LoginPageProps) {
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 lg:hidden mb-4">
-              <img
-                src={ogLogo}
-                alt="PREDICTIQ"
-                className="h-8 w-8 rounded object-contain bg-white p-0.5 border border-[var(--border-strong)]"
-              />
+              <div className="h-8 w-8 rounded-md bg-[var(--bg-card)] border border-[var(--border-strong)] flex items-center justify-center p-1 shrink-0">
+                <img
+                  src={ogLogo}
+                  alt="PREDICTIQ"
+                  className="h-full w-full object-contain brand-logo"
+                />
+              </div>
               <span className="text-base font-bold tracking-wider">PREDICTIQ</span>
             </div>
             <h2 className="text-xl font-semibold tracking-tight">Sign in</h2>

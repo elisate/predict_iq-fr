@@ -85,3 +85,25 @@ body {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Sidebar / Brand logo: invert black outline to warm ivory in dark mode */
+.brand-logo {
+  transition: filter 0.15s ease;
+}
+
+[data-theme="dark"] .brand-logo {
+  filter: invert(1) brightness(1.05);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
