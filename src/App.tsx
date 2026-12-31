@@ -9,9 +9,11 @@ import { AdminModelsPage } from "./components/admin/AdminModelsPage";
 import { AdminOverviewPage } from "./components/admin/AdminOverviewPage";
 import { CatalogPage } from "./components/business/CatalogPage";
 import { DashboardOverviewPage } from "./components/business/DashboardOverviewPage";
+import { ErpOperationsPage } from "./components/business/ErpOperationsPage";
 import { ForecastPage } from "./components/business/ForecastPage";
 import { IntelligencePage } from "./components/business/IntelligencePage";
 import { ModelRunsPage } from "./components/business/ModelRunsPage";
+import { ReportsPage } from "./components/business/ReportsPage";
 import { TransactionsPage } from "./components/business/TransactionsPage";
 import { ThemeProvider } from "./theme";
 
@@ -90,6 +92,14 @@ function AppRoutes() {
           }
         />
         <Route
+          path="reports"
+          element={
+            <ProtectedRoute allow="business">
+              <ReportsPage {...bizProps} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="forecast"
           element={
             <ProtectedRoute allow="business">
@@ -102,6 +112,22 @@ function AppRoutes() {
           element={
             <ProtectedRoute allow="business">
               <IntelligencePage {...bizProps} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="erp"
+          element={
+            <ProtectedRoute allow="business">
+              <ErpOperationsPage {...bizProps} />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="erp/:module"
+          element={
+            <ProtectedRoute allow="business">
+              <ErpOperationsPage {...bizProps} />
             </ProtectedRoute>
           }
         />

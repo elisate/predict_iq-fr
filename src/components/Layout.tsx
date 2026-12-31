@@ -2,8 +2,12 @@ import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
+  Boxes,
   Building2,
+  ChevronDown,
+  ChevronRight,
   Cpu,
+  FileSpreadsheet,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -34,6 +38,7 @@ const ADMIN_NAV: NavItem[] = [
 
 const BUSINESS_NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/reports", label: "Reports & Analytics", icon: FileSpreadsheet },
   { to: "/forecast", label: "Forecast", icon: TrendingUp },
   { to: "/intelligence", label: "Intelligence", icon: Activity },
   { to: "/transactions", label: "Transactions", icon: Receipt },
@@ -41,10 +46,31 @@ const BUSINESS_NAV: NavItem[] = [
   { to: "/models", label: "Model Runs", icon: Cpu },
 ];
 
+const ERP_DROPDOWN_ITEMS: Array<{ to: string; label: string }> = [
+  { to: "/erp/expenses", label: "1. Finance & Accounting" },
+  { to: "/erp/inventory", label: "2. Inventory Management" },
+  { to: "/transactions", label: "3. Sales Management" },
+  { to: "/erp/procurement", label: "4. Procurement" },
+  { to: "/erp/customers", label: "5. CRM & Customers" },
+  { to: "/erp/hrm", label: "6. Human Resources (HRM)" },
+  { to: "/erp/warehouse", label: "7. Warehouse (WMS)" },
+  { to: "/erp/scm", label: "8. Supply Chain (SCM)" },
+  { to: "/erp/production", label: "9. Production" },
+  { to: "/erp/projects", label: "10. Project Management" },
+  { to: "/intelligence", label: "11. E-commerce" },
+  { to: "/erp/assets", label: "12. Asset Management" },
+  { to: "/transactions", label: "13. Marketing" },
+  { to: "/erp/quality", label: "14. Quality Management" },
+  { to: "/reports", label: "15. BI & Reporting" },
+  { to: "/erp/seasonal", label: "Market & Seasonal" },
+];
+
 const TITLES: Record<string, string> = {
   "/": "Dashboard",
+  "/reports": "Historical Reports & Analytics",
   "/forecast": "Monthly & Weekly Forecast",
   "/intelligence": "Business Intelligence",
+  "/erp": "ERP Operations",
   "/transactions": "Transactions",
   "/catalog": "Branches & Products",
   "/models": "Model Runs",
@@ -60,8 +86,9 @@ export function Layout() {
 
   const location = useLocation();
   const navigate = useNavigate();
+  const [erpOpen, setErpOpen] = useState(() => location.pathname.startsWith("/erp"));
   const navItems = user?.role === "admin" ? ADMIN_NAV : BUSINESS_NAV;
-  const pageTitle = TITLES[location.pathname] || "Dashboard";
+  const pageTitle = location.pathname.startsWith("/erp") ? "ERP Operations" : (TITLES[location.pathname] || "Dashboard");
 
   const initials = (user?.name || "U")
     .split(" ")
@@ -134,6 +161,46 @@ export function Layout() {
                 </NavLink>
               );
             })}
+
+            {user?.role === "business" && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setErpOpen((v) => !v)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition cursor-pointer ${
+                    location.pathname.startsWith("/erp")
+                      ? "bg-[var(--bg-card)] text-[var(--accent-ember)] border border-[var(--border-subtle)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Boxes className="w-4 h-4 shrink-0" />
+                    <span>ERP Modules (15)</span>
+                  </span>
+                  {erpOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                </button>
+                {erpOpen && (
+                  <div className="mt-1 ml-3 pl-2.5 border-l border-[var(--border-subtle)] space-y-0.5">
+                    {ERP_DROPDOWN_ITEMS.map((sub) => (
+                      <NavLink
+                        key={sub.label}
+                        to={sub.to}
+                        onClick={() => setSidebarOpen(false)}
+                        className={({ isActive }) =>
+                          `block px-2.5 py-1.5 rounded text-xs transition ${
+                            isActive && location.pathname === sub.to
+                              ? "bg-[var(--accent-ember)] text-[#faf8f4] font-medium"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                          }`
+                        }
+                      >
+                        {sub.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
 
           {user?.role === "business" && (

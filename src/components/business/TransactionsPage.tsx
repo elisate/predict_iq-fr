@@ -44,15 +44,91 @@ export function TransactionsPage({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [availableStock, setAvailableStock] = useState<number | null>(null);
+  const [reorderLevel, setReorderLevel] = useState<number | null>(null);
+  const [matchedCustomer, setMatchedCustomer] = useState<{
+    customer_ref: string;
+    phones: string[];
+    national_id: string;
+    orders_count: number;
+  } | null>(null);
+  const [showAltPhone, setShowAltPhone] = useState(false);
+
   const [form, setForm] = useState({
     branch: "",
     product: "",
     record_date: new Date().toISOString().slice(0, 10),
     units_stocked: "60",
     units_sold: "50",
+    discount: "0",
     marketing_spend: "200",
+    customer_phone: "",
+    customer_alt_phone: "",
+    customer_national_id: "",
+    customer_ref: "CUST-ANON",
+    is_returning_customer: false,
+    payment_method: "Mobile Money",
+    purchase_channel: "Physical",
     notes: "",
   });
+
+  useEffect(() => {
+    if (!formModalOpen || !selectedBusinessId) return;
+    const query = (form.customer_phone || form.customer_national_id).trim();
+    if (!query || query.length < 4) {
+      setMatchedCustomer(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api
+        .lookupCustomer(selectedBusinessId, query)
+        .then((res) => {
+          if (res.found && res.customer) {
+            setMatchedCustomer(res.customer);
+            setForm((f) => ({
+              ...f,
+              customer_ref: res.customer!.customer_ref,
+              is_returning_customer: true,
+            }));
+          } else {
+            setMatchedCustomer(null);
+          }
+        })
+        .catch(() => setMatchedCustomer(null));
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [form.customer_phone, form.customer_national_id, formModalOpen, selectedBusinessId]);
+
+  useEffect(() => {
+    if (!form.branch || !form.product) {
+      setAvailableStock(null);
+      setReorderLevel(null);
+      return;
+    }
+    api
+      .getStocks({
+        business_id: selectedBusinessId ?? undefined,
+        branch_id: Number(form.branch),
+        product_id: Number(form.product),
+      })
+      .then((res) => {
+        if (res.stocks.length > 0) {
+          const st = res.stocks[0];
+          setAvailableStock(st.stock_quantity);
+          setReorderLevel(st.reorder_level);
+          if (!editingRecord) {
+            setForm((f) => ({ ...f, units_stocked: String(st.stock_quantity) }));
+          }
+        } else {
+          setAvailableStock(null);
+          setReorderLevel(null);
+        }
+      })
+      .catch(() => {
+        setAvailableStock(null);
+        setReorderLevel(null);
+      });
+  }, [form.branch, form.product, selectedBusinessId, editingRecord]);
 
   async function loadData(bizId: number) {
     setError(null);
@@ -122,13 +198,23 @@ export function TransactionsPage({
 
   function openAddModal() {
     setEditingRecord(null);
+    setMatchedCustomer(null);
+    setShowAltPhone(false);
     setForm({
       branch: branches[0] ? String(branches[0].id) : "",
       product: products[0] ? String(products[0].id) : "",
       record_date: new Date().toISOString().slice(0, 10),
       units_stocked: "60",
       units_sold: "50",
+      discount: "0",
       marketing_spend: "200",
+      customer_phone: "",
+      customer_alt_phone: "",
+      customer_national_id: "",
+      customer_ref: "CUST-ANON",
+      is_returning_customer: false,
+      payment_method: "Mobile Money",
+      purchase_channel: "Physical",
       notes: "",
     });
     setFormModalOpen(true);
@@ -136,13 +222,23 @@ export function TransactionsPage({
 
   function openEditModal(r: BusinessRecord) {
     setEditingRecord(r);
+    setMatchedCustomer(null);
+    setShowAltPhone(false);
     setForm({
       branch: String(r.branch),
       product: String(r.product),
       record_date: r.record_date,
       units_stocked: String(r.units_stocked),
       units_sold: String(r.units_sold),
+      discount: String(r.discount || "0"),
       marketing_spend: String(r.marketing_spend),
+      customer_phone: r.customer_phones?.[0] || "",
+      customer_alt_phone: r.customer_phones?.[1] || "",
+      customer_national_id: r.customer_national_id || "",
+      customer_ref: r.customer_ref || "CUST-ANON",
+      is_returning_customer: Boolean(r.is_returning_customer),
+      payment_method: r.payment_method || "Mobile Money",
+      purchase_channel: r.purchase_channel || "Physical",
       notes: r.notes || "",
     });
     setFormModalOpen(true);
@@ -162,7 +258,15 @@ export function TransactionsPage({
         record_date: form.record_date,
         units_stocked: Number(form.units_stocked),
         units_sold: Number(form.units_sold),
+        discount: Number(form.discount || 0),
         marketing_spend: Number(form.marketing_spend),
+        customer_phone: form.customer_phone.trim(),
+        customer_alt_phone: form.customer_alt_phone.trim(),
+        customer_national_id: form.customer_national_id.trim(),
+        customer_ref: form.customer_ref || "CUST-ANON",
+        is_returning_customer: form.is_returning_customer,
+        payment_method: form.payment_method,
+        purchase_channel: form.purchase_channel,
         notes: form.notes,
       };
       if (editingRecord) {
@@ -388,7 +492,20 @@ export function TransactionsPage({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-[var(--text-muted)] mb-1">Units Stocked</label>
+              <label className="block text-xs text-[var(--text-muted)] mb-1">
+                Units Stocked{" "}
+                {availableStock !== null && (
+                  <span
+                    className={`ml-1 font-mono ${
+                      reorderLevel !== null && availableStock <= reorderLevel
+                        ? "text-[var(--accent-rose)]"
+                        : "text-[var(--accent-emerald)]"
+                    }`}
+                  >
+                    (In Stock: {availableStock})
+                  </span>
+                )}
+              </label>
               <input
                 type="number"
                 min="0"
@@ -410,16 +527,138 @@ export function TransactionsPage({
               />
             </div>
           </div>
-          <div>
-            <label className="block text-xs text-[var(--text-muted)] mb-1">Marketing Spend ($)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              className="dtechel-input"
-              value={form.marketing_spend}
-              onChange={(e) => setForm({ ...form, marketing_spend: e.target.value })}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-[var(--text-muted)] mb-1">Marketing Spend ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="dtechel-input"
+                value={form.marketing_spend}
+                onChange={(e) => setForm({ ...form, marketing_spend: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--text-muted)] mb-1">Discount ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="dtechel-input"
+                value={form.discount}
+                onChange={(e) => setForm({ ...form, discount: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-[var(--border-subtle)] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Customer Identification (No Account Needed)
+              </span>
+              {!showAltPhone && (
+                <button
+                  type="button"
+                  onClick={() => setShowAltPhone(true)}
+                  className="text-[11px] font-medium text-[var(--accent-ember)] hover:underline"
+                >
+                  + Add another phone
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">Phone Number</label>
+                <input
+                  className="dtechel-input"
+                  placeholder="0788123456"
+                  value={form.customer_phone}
+                  onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">National ID (if no phone)</label>
+                <input
+                  className="dtechel-input"
+                  placeholder="1199..."
+                  value={form.customer_national_id}
+                  onChange={(e) => setForm({ ...form, customer_national_id: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {showAltPhone && (
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">
+                  Additional Phone Number (Second SIM)
+                </label>
+                <input
+                  className="dtechel-input"
+                  placeholder="0732123456"
+                  value={form.customer_alt_phone}
+                  onChange={(e) => setForm({ ...form, customer_alt_phone: e.target.value })}
+                />
+              </div>
+            )}
+
+            {matchedCustomer ? (
+              <div className="px-3 py-2 rounded-lg bg-[var(--accent-emerald)]/10 border border-[var(--accent-emerald)]/30 text-xs text-[var(--accent-emerald)]">
+                Existing customer matched: <strong>{matchedCustomer.customer_ref}</strong> ({matchedCustomer.orders_count} prior orders
+                {matchedCustomer.phones.length > 0 ? ` · Phones: ${matchedCustomer.phones.join(", ")}` : ""}). Auto-assigned.
+              </div>
+            ) : (form.customer_phone.trim() || form.customer_national_id.trim()) ? (
+              <div className="px-3 py-2 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+                New customer — will auto-assign an anonymized ID on save.
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">Assigned Anon ID</label>
+                <input
+                  className="dtechel-input"
+                  placeholder="CUST-ANON"
+                  value={form.customer_ref}
+                  onChange={(e) => setForm({ ...form, customer_ref: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">Payment Method</label>
+                <select
+                  className="dtechel-input"
+                  value={form.payment_method}
+                  onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                >
+                  <option value="Mobile Money">Mobile Money</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 items-center">
+              <div>
+                <label className="block text-xs text-[var(--text-muted)] mb-1">Purchase Channel</label>
+                <select
+                  className="dtechel-input"
+                  value={form.purchase_channel}
+                  onChange={(e) => setForm({ ...form, purchase_channel: e.target.value })}
+                >
+                  <option value="Physical">Physical Shop</option>
+                  <option value="Online">Online</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] pt-4 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.is_returning_customer}
+                  onChange={(e) => setForm({ ...form, is_returning_customer: e.target.checked })}
+                />
+                <span>Returning Customer</span>
+              </label>
+            </div>
           </div>
           <div>
             <label className="block text-xs text-[var(--text-muted)] mb-1">Notes</label>
@@ -491,6 +730,24 @@ export function TransactionsPage({
               <div>
                 <div className="text-xs text-[var(--text-muted)]">ROI</div>
                 <div className="font-medium">{viewingRecord.roi_percent}%</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Customer ID</div>
+                <div className="font-mono text-xs">{viewingRecord.customer_ref || "CUST-ANON"}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Returning / Channel</div>
+                <div className="text-xs">
+                  {viewingRecord.is_returning_customer ? "Returning" : "New"} &middot; {viewingRecord.purchase_channel}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Payment Method</div>
+                <div className="text-xs">{viewingRecord.payment_method}</div>
+              </div>
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Discount</div>
+                <div className="text-xs">${Number(viewingRecord.discount || 0).toFixed(2)}</div>
               </div>
             </div>
             {viewingRecord.notes && (

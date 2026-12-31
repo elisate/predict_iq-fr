@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { api, type Branch, type Business, type Product } from "../../api";
+import { api, type Branch, type BranchStock, type Business, type Product } from "../../api";
 import { Modal } from "../Modal";
 import { PAGE_SIZE, Pagination } from "../Pagination";
 import { BusinessHeaderBar } from "./BusinessHeaderBar";
@@ -12,7 +12,7 @@ interface CatalogPageProps {
   onRefreshBusinesses: () => void;
 }
 
-type CatalogTab = "branches" | "products";
+type CatalogTab = "branches" | "products" | "stock";
 
 export function CatalogPage({
   businesses,
@@ -23,9 +23,11 @@ export function CatalogPage({
   const [activeTab, setActiveTab] = useState<CatalogTab>("branches");
   const [branches, setBranches] = useState<Branch[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [stocks, setStocks] = useState<BranchStock[]>([]);
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [stockBranchFilter, setStockBranchFilter] = useState("");
   const [page, setPage] = useState(1);
 
   const [branchModal, setBranchModal] = useState(false);
@@ -35,6 +37,9 @@ export function CatalogPage({
   const [productModal, setProductModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+
+  const [stockModal, setStockModal] = useState(false);
+  const [deletingStock, setDeletingStock] = useState<BranchStock | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -56,12 +61,31 @@ export function CatalogPage({
     unit_price: "",
   });
 
+  const [stockForm, setStockForm] = useState({
+    branch: "",
+    product: "",
+    stock_quantity: "50",
+    reorder_level: "20",
+    expiry_date: "",
+  });
+
   async function loadCatalog(bizId: number) {
     setError(null);
     try {
-      const [bRes, pRes] = await Promise.all([api.getBranches(bizId), api.getProducts(bizId)]);
+      const [bRes, pRes, sRes] = await Promise.all([
+        api.getBranches(bizId),
+        api.getProducts(bizId),
+        api.getStocks({ business_id: bizId }),
+      ]);
       setBranches(bRes.branches);
       setProducts(pRes.products);
+      setStocks(sRes.stocks);
+      if (bRes.branches.length > 0 && !stockForm.branch) {
+        setStockForm((f) => ({ ...f, branch: String(bRes.branches[0].id) }));
+      }
+      if (pRes.products.length > 0 && !stockForm.product) {
+        setStockForm((f) => ({ ...f, product: String(pRes.products[0].id) }));
+      }
     } catch (err) {
       setError((err as Error).message);
     }
@@ -76,7 +100,7 @@ export function CatalogPage({
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, search, tierFilter, categoryFilter]);
+  }, [activeTab, search, tierFilter, categoryFilter, stockBranchFilter]);
 
   const categories = useMemo(() => {
     const s = new Set<string>();
@@ -117,8 +141,25 @@ export function CatalogPage({
     });
   }, [products, categoryFilter, search]);
 
+  const filteredStocks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return stocks.filter((s) => {
+      if (stockBranchFilter && String(s.branch) !== stockBranchFilter) return false;
+      if (
+        q &&
+        !s.branch_name.toLowerCase().includes(q) &&
+        !s.product_name.toLowerCase().includes(q) &&
+        !s.product_sku.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [stocks, stockBranchFilter, search]);
+
   const pagedBranches = filteredBranches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const pagedProducts = filteredProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagedStocks = filteredStocks.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function openAddBranch() {
     setEditingBranch(null);
@@ -148,6 +189,27 @@ export function CatalogPage({
       unit_price: p.unit_price,
     });
     setProductModal(true);
+  }
+
+  function openAddStock(existing?: BranchStock) {
+    if (existing) {
+      setStockForm({
+        branch: String(existing.branch),
+        product: String(existing.product),
+        stock_quantity: String(existing.stock_quantity),
+        reorder_level: String(existing.reorder_level),
+        expiry_date: existing.expiry_date || "",
+      });
+    } else {
+      setStockForm({
+        branch: branches[0] ? String(branches[0].id) : "",
+        product: products[0] ? String(products[0].id) : "",
+        stock_quantity: "50",
+        reorder_level: "20",
+        expiry_date: "",
+      });
+    }
+    setStockModal(true);
   }
 
   async function handleSaveBranch(e: React.FormEvent) {
@@ -232,6 +294,47 @@ export function CatalogPage({
     }
   }
 
+  async function handleSaveStock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.saveStock({
+        business: selectedBusinessId,
+        branch: Number(stockForm.branch),
+        product: Number(stockForm.product),
+        stock_quantity: Number(stockForm.stock_quantity),
+        reorder_level: Number(stockForm.reorder_level),
+        expiry_date: stockForm.expiry_date || null,
+      });
+      setMessage("Branch stock saved.");
+      setStockModal(false);
+      await loadCatalog(selectedBusinessId);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteStock() {
+    if (!deletingStock || !selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteStock(deletingStock.id);
+      setMessage("Stock record deleted.");
+      setDeletingStock(null);
+      await loadCatalog(selectedBusinessId);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <BusinessHeaderBar
@@ -244,10 +347,15 @@ export function CatalogPage({
               <Plus className="w-4 h-4" />
               <span>Add Branch</span>
             </button>
-          ) : (
+          ) : activeTab === "products" ? (
             <button onClick={openAddProduct} className="btn-ember flex items-center gap-1.5">
               <Plus className="w-4 h-4" />
               <span>Add Product</span>
+            </button>
+          ) : (
+            <button onClick={() => openAddStock()} className="btn-ember flex items-center gap-1.5">
+              <Plus className="w-4 h-4" />
+              <span>Record Stock</span>
             </button>
           )
         }
@@ -283,6 +391,20 @@ export function CatalogPage({
         >
           Products ({products.length})
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("stock");
+            setSearch("");
+          }}
+          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer ${
+            activeTab === "stock"
+              ? "border-[var(--accent-ember)] text-[var(--text-primary)]"
+              : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Stock ({stocks.length})
+        </button>
       </div>
 
       {message && (
@@ -303,7 +425,11 @@ export function CatalogPage({
           <input
             className="dtechel-input !pl-9"
             placeholder={
-              activeTab === "branches" ? "Search branches, location, or code..." : "Search products, SKU, or category..."
+              activeTab === "branches"
+                ? "Search branches, location, or code..."
+                : activeTab === "products"
+                ? "Search products, SKU, or category..."
+                : "Search stock by branch or product..."
             }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -316,7 +442,7 @@ export function CatalogPage({
             <option value="Standard">Standard</option>
             <option value="Express">Express</option>
           </select>
-        ) : (
+        ) : activeTab === "products" ? (
           <select
             className="dtechel-input !w-48"
             value={categoryFilter}
@@ -326,6 +452,19 @@ export function CatalogPage({
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select
+            className="dtechel-input !w-52"
+            value={stockBranchFilter}
+            onChange={(e) => setStockBranchFilter(e.target.value)}
+          >
+            <option value="">All Branches</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
               </option>
             ))}
           </select>
@@ -378,19 +517,12 @@ export function CatalogPage({
                     </td>
                   </tr>
                 ))}
-                {pagedBranches.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--text-muted)]">
-                      No matching branches.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
           <Pagination totalItems={filteredBranches.length} currentPage={page} onPageChange={setPage} />
         </div>
-      ) : (
+      ) : activeTab === "products" ? (
         <div className="dtechel-card overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
             <h2 className="text-sm font-semibold">Products</h2>
@@ -440,205 +572,190 @@ export function CatalogPage({
                     </td>
                   </tr>
                 ))}
-                {pagedProducts.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-[var(--text-muted)]">
-                      No matching products.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
           <Pagination totalItems={filteredProducts.length} currentPage={page} onPageChange={setPage} />
         </div>
+      ) : (
+        <div className="dtechel-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Branch Inventory Stock</h2>
+            <span className="text-xs text-[var(--text-muted)]">{filteredStocks.length}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm tabular-nums">
+              <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
+                <tr>
+                  <th className="px-4 py-2.5 text-left font-medium">Branch</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Product</th>
+                  <th className="px-4 py-2.5 text-right font-medium">In Stock</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Reorder Level</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Status</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {pagedStocks.map((s) => (
+                  <tr key={s.id} className="hover:bg-[var(--bg-hover)]">
+                    <td className="px-4 py-2.5">
+                      <div className="font-medium">{s.branch_name}</div>
+                      <div className="text-xs text-[var(--text-muted)]">{s.branch_location}</div>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div>{s.product_name}</div>
+                      <div className="text-xs font-mono text-[var(--text-muted)]">{s.product_sku}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold">{s.stock_quantity}</td>
+                    <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">{s.reorder_level}</td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                          s.needs_reorder
+                            ? "bg-[var(--accent-rose)]/15 text-[var(--accent-rose)]"
+                            : "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                        }`}
+                      >
+                        {s.needs_reorder ? "Low Stock" : "Healthy"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openAddStock(s)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-ember)] cursor-pointer"
+                          title="Update Stock"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingStock(s)}
+                          className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination totalItems={filteredStocks.length} currentPage={page} onPageChange={setPage} />
+        </div>
       )}
 
-      {/* Add / Edit Branch Modal */}
-      <Modal
-        open={branchModal}
-        title={editingBranch ? "Edit Branch" : "Add Branch"}
-        onClose={() => setBranchModal(false)}
-      >
+      {/* Branch Modals */}
+      <Modal open={branchModal} title={editingBranch ? "Edit Branch" : "Add Branch"} onClose={() => setBranchModal(false)}>
         <form onSubmit={handleSaveBranch} className="space-y-3">
-          <input
-            required
-            className="dtechel-input"
-            placeholder="Branch Name"
-            value={branchForm.name}
-            onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
-          />
+          <input required className="dtechel-input" placeholder="Branch Name" value={branchForm.name} onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })} />
           <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              className="dtechel-input"
-              placeholder="Code (e.g. BR-KGL)"
-              value={branchForm.code}
-              onChange={(e) => setBranchForm({ ...branchForm, code: e.target.value.toUpperCase() })}
-            />
-            <select
-              className="dtechel-input"
-              value={branchForm.tier}
-              onChange={(e) => setBranchForm({ ...branchForm, tier: e.target.value })}
-            >
+            <input required className="dtechel-input" placeholder="Code (e.g. BR-KGL)" value={branchForm.code} onChange={(e) => setBranchForm({ ...branchForm, code: e.target.value.toUpperCase() })} />
+            <select className="dtechel-input" value={branchForm.tier} onChange={(e) => setBranchForm({ ...branchForm, tier: e.target.value })}>
               <option value="Flagship">Flagship</option>
               <option value="Standard">Standard</option>
               <option value="Express">Express</option>
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              className="dtechel-input"
-              placeholder="Location"
-              value={branchForm.location}
-              onChange={(e) => setBranchForm({ ...branchForm, location: e.target.value })}
-            />
-            <input
-              className="dtechel-input"
-              placeholder="Region"
-              value={branchForm.region}
-              onChange={(e) => setBranchForm({ ...branchForm, region: e.target.value })}
-            />
+            <input required className="dtechel-input" placeholder="Location" value={branchForm.location} onChange={(e) => setBranchForm({ ...branchForm, location: e.target.value })} />
+            <input className="dtechel-input" placeholder="Region" value={branchForm.region} onChange={(e) => setBranchForm({ ...branchForm, region: e.target.value })} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setBranchModal(false)}
-              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : editingBranch ? "Update" : "Save"}
-            </button>
+            <button type="button" onClick={() => setBranchModal(false)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="submit" disabled={busy} className="btn-ember">{busy ? "Saving..." : "Save"}</button>
           </div>
         </form>
       </Modal>
 
-      {/* Delete Branch Modal */}
-      <Modal
-        open={Boolean(deletingBranch)}
-        title="Delete Branch"
-        onClose={() => setDeletingBranch(null)}
-        maxWidth="max-w-sm"
-      >
+      <Modal open={Boolean(deletingBranch)} title="Delete Branch" onClose={() => setDeletingBranch(null)} maxWidth="max-w-sm">
         <div className="space-y-4 text-sm">
-          <p className="text-[var(--text-secondary)]">
-            Delete branch <strong>{deletingBranch?.name}</strong> and its records?
-          </p>
+          <p className="text-[var(--text-secondary)]">Delete branch <strong>{deletingBranch?.name}</strong>?</p>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDeletingBranch(null)}
-              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDeleteBranch}
-              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
-            >
-              {busy ? "Deleting..." : "Delete"}
-            </button>
+            <button type="button" onClick={() => setDeletingBranch(null)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="button" disabled={busy} onClick={handleDeleteBranch} className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer">Delete</button>
           </div>
         </div>
       </Modal>
 
-      {/* Add / Edit Product Modal */}
-      <Modal
-        open={productModal}
-        title={editingProduct ? "Edit Product" : "Add Product"}
-        onClose={() => setProductModal(false)}
-      >
+      {/* Product Modals */}
+      <Modal open={productModal} title={editingProduct ? "Edit Product" : "Add Product"} onClose={() => setProductModal(false)}>
         <form onSubmit={handleSaveProduct} className="space-y-3">
-          <input
-            required
-            className="dtechel-input"
-            placeholder="Product Name"
-            value={productForm.name}
-            onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
-          />
+          <input required className="dtechel-input" placeholder="Product Name" value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} />
           <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              className="dtechel-input"
-              placeholder="SKU"
-              value={productForm.sku}
-              onChange={(e) => setProductForm({ ...productForm, sku: e.target.value.toUpperCase() })}
-            />
-            <input
-              required
-              className="dtechel-input"
-              placeholder="Category"
-              value={productForm.category}
-              onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-            />
+            <input required className="dtechel-input" placeholder="SKU" value={productForm.sku} onChange={(e) => setProductForm({ ...productForm, sku: e.target.value.toUpperCase() })} />
+            <input required className="dtechel-input" placeholder="Category" value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input
-              type="number"
-              step="0.01"
-              required
-              className="dtechel-input"
-              placeholder="Cost ($)"
-              value={productForm.unit_cost}
-              onChange={(e) => setProductForm({ ...productForm, unit_cost: e.target.value })}
-            />
-            <input
-              type="number"
-              step="0.01"
-              required
-              className="dtechel-input"
-              placeholder="Price ($)"
-              value={productForm.unit_price}
-              onChange={(e) => setProductForm({ ...productForm, unit_price: e.target.value })}
-            />
+            <input type="number" step="0.01" required className="dtechel-input" placeholder="Cost ($)" value={productForm.unit_cost} onChange={(e) => setProductForm({ ...productForm, unit_cost: e.target.value })} />
+            <input type="number" step="0.01" required className="dtechel-input" placeholder="Price ($)" value={productForm.unit_price} onChange={(e) => setProductForm({ ...productForm, unit_price: e.target.value })} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setProductModal(false)}
-              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className="btn-ember">
-              {busy ? "Saving..." : editingProduct ? "Update" : "Save"}
-            </button>
+            <button type="button" onClick={() => setProductModal(false)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="submit" disabled={busy} className="btn-ember">{busy ? "Saving..." : "Save"}</button>
           </div>
         </form>
       </Modal>
 
-      {/* Delete Product Modal */}
-      <Modal
-        open={Boolean(deletingProduct)}
-        title="Delete Product"
-        onClose={() => setDeletingProduct(null)}
-        maxWidth="max-w-sm"
-      >
+      <Modal open={Boolean(deletingProduct)} title="Delete Product" onClose={() => setDeletingProduct(null)} maxWidth="max-w-sm">
         <div className="space-y-4 text-sm">
-          <p className="text-[var(--text-secondary)]">
-            Delete product <strong>{deletingProduct?.name}</strong> and its records?
-          </p>
+          <p className="text-[var(--text-secondary)]">Delete product <strong>{deletingProduct?.name}</strong>?</p>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDeletingProduct(null)}
-              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDeleteProduct}
-              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
-            >
-              {busy ? "Deleting..." : "Delete"}
-            </button>
+            <button type="button" onClick={() => setDeletingProduct(null)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="button" disabled={busy} onClick={handleDeleteProduct} className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer">Delete</button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Stock Modals */}
+      <Modal open={stockModal} title="Record / Update Branch Stock" onClose={() => setStockModal(false)}>
+        <form onSubmit={handleSaveStock} className="space-y-3">
+          <div>
+            <label className="block text-xs text-[var(--text-muted)] mb-1">Branch</label>
+            <select required className="dtechel-input" value={stockForm.branch} onChange={(e) => setStockForm({ ...stockForm, branch: e.target.value })}>
+              <option value="">Select branch...</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name} ({b.location})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--text-muted)] mb-1">Product</label>
+            <select required className="dtechel-input" value={stockForm.product} onChange={(e) => setStockForm({ ...stockForm, product: e.target.value })}>
+              <option value="">Select product...</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-[var(--text-muted)] mb-1">Stock Quantity</label>
+              <input type="number" min="0" required className="dtechel-input" value={stockForm.stock_quantity} onChange={(e) => setStockForm({ ...stockForm, stock_quantity: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--text-muted)] mb-1">Reorder Level</label>
+              <input type="number" min="0" required className="dtechel-input" value={stockForm.reorder_level} onChange={(e) => setStockForm({ ...stockForm, reorder_level: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--text-muted)] mb-1">Expiry Date (Optional)</label>
+            <input type="date" className="dtechel-input" value={stockForm.expiry_date} onChange={(e) => setStockForm({ ...stockForm, expiry_date: e.target.value })} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setStockModal(false)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="submit" disabled={busy} className="btn-ember">{busy ? "Saving..." : "Save Stock"}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(deletingStock)} title="Delete Stock Record" onClose={() => setDeletingStock(null)} maxWidth="max-w-sm">
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">Delete stock for <strong>{deletingStock?.product_name}</strong> at <strong>{deletingStock?.branch_name}</strong>?</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setDeletingStock(null)} className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer">Cancel</button>
+            <button type="button" disabled={busy} onClick={handleDeleteStock} className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer">Delete</button>
           </div>
         </div>
       </Modal>

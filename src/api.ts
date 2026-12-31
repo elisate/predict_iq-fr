@@ -61,6 +61,13 @@ export interface BusinessRecord {
   cost: string;
   profit: string;
   roi_percent: number;
+  customer_ref: string;
+  customer_phones?: string[];
+  customer_national_id?: string;
+  is_returning_customer: boolean;
+  payment_method: string;
+  purchase_channel: string;
+  discount: string;
   notes: string;
 }
 
@@ -113,6 +120,9 @@ export interface ProductPrediction {
 export interface PredictionResponse {
   business_id: number | null;
   horizon: "monthly" | "weekly";
+  prediction_mode?: "ml_model" | "mathematical_analytics";
+  months_recorded?: number;
+  months_needed_for_ml?: number;
   target_period: string | null;
   target_label: string;
   data_sufficiency_warning: string | null;
@@ -144,6 +154,51 @@ export interface ExpenseRecord {
   month: number;
   category: string;
   amount: string;
+  other_income: string;
+  notes: string;
+}
+
+export interface BranchStock {
+  id: number;
+  business: number;
+  branch: number;
+  branch_name: string;
+  branch_location: string;
+  product: number;
+  product_name: string;
+  product_sku: string;
+  unit_cost: string;
+  unit_price: string;
+  stock_quantity: number;
+  reorder_level: number;
+  expiry_date: string | null;
+  needs_reorder: boolean;
+  updated_at: string;
+}
+
+export interface CustomerSummary {
+  id: number;
+  business: number;
+  customer_ref: string;
+  national_id: string;
+  full_name: string;
+  phones: string[];
+  orders_count: number;
+  total_spend: number;
+  created_at: string;
+}
+
+export interface ExternalFactor {
+  id: number;
+  business: number | null;
+  record_date: string;
+  year: number;
+  month: number;
+  is_holiday_season: boolean;
+  seasonal_index: number;
+  inflation_rate: number;
+  weather_condition: string;
+  local_event: string;
   notes: string;
 }
 
@@ -188,6 +243,21 @@ export interface IntelligenceResponse {
   expense_breakdown: Array<{
     category: string;
     total_amount: number;
+  }>;
+  buying_speed: Array<{
+    branch_name: string;
+    units_per_day: number;
+    orders_per_month: number;
+    avg_basket_units: number;
+    velocity: "Fast" | "Moderate" | "Slow";
+  }>;
+  top_customers: Array<{
+    customer_ref: string;
+    branch_name: string;
+    orders_count: number;
+    total_spend: number;
+    avg_days_between_buys: number | null;
+    preferred_category: string;
   }>;
 }
 
@@ -295,6 +365,49 @@ export const api = {
   deleteProduct: (id: number) =>
     request<void>(`/products/${id}/`, { method: "DELETE" }),
 
+  getStocks: (params: { business_id?: number; branch_id?: number; product_id?: number }) => {
+    const q = new URLSearchParams();
+    if (params.business_id) q.set("business_id", String(params.business_id));
+    if (params.branch_id) q.set("branch_id", String(params.branch_id));
+    if (params.product_id) q.set("product_id", String(params.product_id));
+    return request<{ count: number; stocks: BranchStock[] }>(`/stocks/?${q.toString()}`);
+  },
+  getCustomers: (businessId?: number) =>
+    request<{ customers: CustomerSummary[] }>(
+      businessId ? `/customers/?business_id=${businessId}` : "/customers/"
+    ),
+  addCustomerPhone: (customerId: number, phoneNumber: string) =>
+    request<CustomerSummary>(`/customers/${customerId}/add-phone/`, {
+      method: "POST",
+      body: JSON.stringify({ phone_number: phoneNumber }),
+    }),
+  lookupCustomer: (businessId: number, query: string) =>
+    request<{
+      found: boolean;
+      customer: {
+        id: number;
+        customer_ref: string;
+        national_id: string;
+        full_name: string;
+        phones: string[];
+        orders_count: number;
+        total_spend: number;
+      } | null;
+    }>(`/customers/lookup/?business_id=${businessId}&query=${encodeURIComponent(query)}`),
+  saveStock: (payload: Record<string, unknown>) =>
+    request<BranchStock>("/stocks/", { method: "POST", body: JSON.stringify(payload) }),
+  deleteStock: (id: number) =>
+    request<void>(`/stocks/${id}/`, { method: "DELETE" }),
+
+  getExternalFactors: (businessId?: number) =>
+    request<{ count: number; factors: ExternalFactor[] }>(
+      businessId ? `/external-factors/?business_id=${businessId}` : "/external-factors/"
+    ),
+  createExternalFactor: (payload: Record<string, unknown>) =>
+    request<ExternalFactor>("/external-factors/", { method: "POST", body: JSON.stringify(payload) }),
+  deleteExternalFactor: (id: number) =>
+    request<void>(`/external-factors/${id}/`, { method: "DELETE" }),
+
   getRecords: (params: { business_id?: number; branch_id?: number; limit?: number }) => {
     const q = new URLSearchParams();
     if (params.business_id) q.set("business_id", String(params.business_id));
@@ -321,6 +434,7 @@ export const api = {
     year?: number;
     month?: number;
     horizon?: "monthly" | "weekly";
+    mode?: "auto" | "ml" | "formula";
   }) => {
     const q = new URLSearchParams();
     if (params.business_id) q.set("business_id", String(params.business_id));
@@ -328,6 +442,7 @@ export const api = {
     if (params.year) q.set("year", String(params.year));
     if (params.month) q.set("month", String(params.month));
     if (params.horizon) q.set("horizon", params.horizon);
+    if (params.mode) q.set("mode", params.mode);
     return request<PredictionResponse>(`/predict/?${q.toString()}`);
   },
 
@@ -386,13 +501,25 @@ export const api = {
     business_id?: number;
     year?: number;
     month?: number;
-    format: "csv" | "json";
+    format: "csv" | "json" | "powerbi_bundle" | "looker_bundle" | "pdf";
   }) => {
     const q = new URLSearchParams();
-    q.set("format", params.format);
+    q.set("export_format", params.format);
     if (params.business_id) q.set("business_id", String(params.business_id));
     if (params.year) q.set("year", String(params.year));
     if (params.month) q.set("month", String(params.month));
     return `${API_BASE}/bi/export/?${q.toString()}`;
   },
+
+  getErpItems: (module: string, businessId?: number) =>
+    request<{ count: number; items: Record<string, unknown>[] }>(
+      businessId ? `/erp/${module}/?business_id=${businessId}` : `/erp/${module}/`
+    ),
+  createErpItem: (module: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/erp/${module}/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteErpItem: (module: string, id: number) =>
+    request<void>(`/erp/${module}/${id}/`, { method: "DELETE" }),
 };

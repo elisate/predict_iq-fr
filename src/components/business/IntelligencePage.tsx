@@ -5,6 +5,7 @@ import {
   type Branch,
   type Business,
   type ExpenseRecord,
+  type ExternalFactor,
   type IntelligenceResponse,
 } from "../../api";
 import { Modal } from "../Modal";
@@ -17,7 +18,7 @@ interface IntelligencePageProps {
   onChangeBusiness: (id: number) => void;
 }
 
-type IntelTab = "branches" | "customers" | "expenses" | "anomalies";
+type IntelTab = "branches" | "customers" | "expenses" | "external" | "anomalies";
 
 export function IntelligencePage({
   businesses,
@@ -28,12 +29,15 @@ export function IntelligencePage({
   const [intel, setIntel] = useState<IntelligenceResponse | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [factors, setFactors] = useState<ExternalFactor[]>([]);
   const [expSearch, setExpSearch] = useState("");
   const [expCatFilter, setExpCatFilter] = useState("");
   const [expPage, setExpPage] = useState(1);
 
   const [expModal, setExpModal] = useState(false);
+  const [factorModal, setFactorModal] = useState(false);
   const [deletingExp, setDeletingExp] = useState<ExpenseRecord | null>(null);
+  const [deletingFactor, setDeletingFactor] = useState<ExternalFactor | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,20 +47,33 @@ export function IntelligencePage({
     expense_date: new Date().toISOString().slice(0, 10),
     category: "Rent",
     amount: "",
+    other_income: "0",
+    notes: "",
+  });
+
+  const [factorForm, setFactorForm] = useState({
+    record_date: new Date().toISOString().slice(0, 10),
+    is_holiday_season: false,
+    seasonal_index: "1.0",
+    inflation_rate: "5.2",
+    weather_condition: "Normal",
+    local_event: "",
     notes: "",
   });
 
   async function loadAll(bizId: number) {
     setError(null);
     try {
-      const [intelRes, brRes, expRes] = await Promise.all([
+      const [intelRes, brRes, expRes, facRes] = await Promise.all([
         api.getIntelligence(bizId),
         api.getBranches(bizId),
         api.getExpenses({ business_id: bizId }),
+        api.getExternalFactors(bizId),
       ]);
       setIntel(intelRes);
       setBranches(brRes.branches);
       setExpenses(expRes.expenses);
+      setFactors(facRes.factors);
       if (brRes.branches.length > 0 && !expForm.branch) {
         setExpForm((f) => ({ ...f, branch: String(brRes.branches[0].id) }));
       }
@@ -102,11 +119,55 @@ export function IntelligencePage({
         expense_date: expForm.expense_date,
         category: expForm.category,
         amount: Number(expForm.amount),
+        other_income: Number(expForm.other_income || 0),
         notes: expForm.notes,
       });
       setMessage("Expense recorded.");
-      setExpForm((f) => ({ ...f, amount: "", notes: "" }));
+      setExpForm((f) => ({ ...f, amount: "", other_income: "0", notes: "" }));
       setExpModal(false);
+      await loadAll(selectedBusinessId);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddFactor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.createExternalFactor({
+        business: selectedBusinessId,
+        record_date: factorForm.record_date,
+        is_holiday_season: factorForm.is_holiday_season,
+        seasonal_index: Number(factorForm.seasonal_index),
+        inflation_rate: Number(factorForm.inflation_rate),
+        weather_condition: factorForm.weather_condition,
+        local_event: factorForm.local_event,
+        notes: factorForm.notes,
+      });
+      setMessage("External factor recorded.");
+      setFactorModal(false);
+      await loadAll(selectedBusinessId);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteFactor() {
+    if (!deletingFactor || !selectedBusinessId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteExternalFactor(deletingFactor.id);
+      setMessage("External factor deleted.");
+      setDeletingFactor(null);
       await loadAll(selectedBusinessId);
     } catch (err) {
       setError((err as Error).message);
@@ -143,6 +204,11 @@ export function IntelligencePage({
               <Plus className="w-4 h-4" />
               <span>Add Expense</span>
             </button>
+          ) : tab === "external" ? (
+            <button onClick={() => setFactorModal(true)} className="btn-ember flex items-center gap-1.5">
+              <Plus className="w-4 h-4" />
+              <span>Add External Factor</span>
+            </button>
           ) : undefined
         }
       />
@@ -154,6 +220,7 @@ export function IntelligencePage({
             ["branches", "Branch Ranking"],
             ["customers", "Customer Segments"],
             ["expenses", `Expenses (${expenses.length})`],
+            ["external", `External & Seasonal (${factors.length})`],
             ["anomalies", `Anomalies (${intel?.anomalies.length ?? 0})`],
           ] as [IntelTab, string][]
         ).map(([key, label]) => (
@@ -290,6 +357,100 @@ export function IntelligencePage({
               </table>
             </div>
           </div>
+
+          <div className="dtechel-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Customer Buying Speed by Branch</h2>
+              <span className="text-xs text-[var(--text-muted)]">Purchase velocity</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm tabular-nums">
+                <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
+                  <tr>
+                    <th className="px-4 py-2.5 text-left font-medium">Branch</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Units / Day</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Orders / Month</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Avg Basket (Units)</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Velocity</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {(intel?.buying_speed ?? []).map((bs) => (
+                    <tr key={bs.branch_name} className="hover:bg-[var(--bg-hover)]">
+                      <td className="px-4 py-2.5 font-medium">{bs.branch_name}</td>
+                      <td className="px-4 py-2.5 text-right">{bs.units_per_day}</td>
+                      <td className="px-4 py-2.5 text-right">{bs.orders_per_month}</td>
+                      <td className="px-4 py-2.5 text-right">{bs.avg_basket_units}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            bs.velocity === "Fast"
+                              ? "bg-[var(--accent-emerald)]/15 text-[var(--accent-emerald)]"
+                              : bs.velocity === "Moderate"
+                              ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+                              : "bg-[var(--accent-rose)]/15 text-[var(--accent-rose)]"
+                          }`}
+                        >
+                          {bs.velocity}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {(!intel?.buying_speed || intel.buying_speed.length === 0) && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                        No buying speed data recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="dtechel-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Top Repeat Customers</h2>
+              <span className="text-xs text-[var(--text-muted)]">Consistent anonymized IDs</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm tabular-nums">
+                <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
+                  <tr>
+                    <th className="px-4 py-2.5 text-left font-medium">Customer ID</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Primary Branch</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Preferred Category</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Orders</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Avg Days Between</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Total Spend</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {(intel?.top_customers ?? []).map((cust) => (
+                    <tr key={cust.customer_ref} className="hover:bg-[var(--bg-hover)]">
+                      <td className="px-4 py-2.5 font-mono text-xs font-medium">{cust.customer_ref}</td>
+                      <td className="px-4 py-2.5">{cust.branch_name}</td>
+                      <td className="px-4 py-2.5 text-[var(--accent-ember)]">{cust.preferred_category}</td>
+                      <td className="px-4 py-2.5 text-right">{cust.orders_count}</td>
+                      <td className="px-4 py-2.5 text-right text-[var(--text-muted)]">
+                        {cust.avg_days_between_buys !== null ? `${cust.avg_days_between_buys}d` : "—"}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-medium text-[var(--accent-emerald)]">
+                        ${cust.total_spend.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!intel?.top_customers || intel.top_customers.length === 0) && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                        No repeat customers tracked yet. Use consistent anonymized Customer IDs to measure return speed.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -334,6 +495,7 @@ export function IntelligencePage({
                     <th className="px-4 py-2.5 text-left font-medium">Branch</th>
                     <th className="px-4 py-2.5 text-left font-medium">Category</th>
                     <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Other Income</th>
                     <th className="px-4 py-2.5 text-left font-medium">Notes</th>
                     <th className="px-4 py-2.5 text-right font-medium"></th>
                   </tr>
@@ -346,6 +508,9 @@ export function IntelligencePage({
                       <td className="px-4 py-2.5">{e.category}</td>
                       <td className="px-4 py-2.5 text-right font-medium text-[var(--accent-amber)]">
                         ${Number(e.amount).toFixed(2)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-medium text-[var(--accent-emerald)]">
+                        ${Number(e.other_income || 0).toFixed(2)}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-[var(--text-muted)]">{e.notes || "—"}</td>
                       <td className="px-4 py-2.5 text-right">
@@ -363,6 +528,52 @@ export function IntelligencePage({
               </table>
             </div>
             <Pagination totalItems={filteredExpenses.length} currentPage={expPage} onPageChange={setExpPage} />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: EXTERNAL & SEASONAL FACTORS (DATASET 6) */}
+      {tab === "external" && (
+        <div className="dtechel-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+            <h2 className="text-sm font-semibold">External &amp; Seasonal Factors</h2>
+            <span className="text-xs text-[var(--text-muted)]">{factors.length}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm tabular-nums">
+              <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
+                <tr>
+                  <th className="px-4 py-2.5 text-left font-medium">Period</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Holiday</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Seasonal Index</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Inflation %</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Weather</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Local Event</th>
+                  <th className="px-4 py-2.5 text-right font-medium"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {factors.map((f) => (
+                  <tr key={f.id} className="hover:bg-[var(--bg-hover)]">
+                    <td className="px-4 py-2.5 font-mono text-xs">{f.year}-{String(f.month).padStart(2, "0")}</td>
+                    <td className="px-4 py-2.5">{f.is_holiday_season ? "Yes" : "No"}</td>
+                    <td className="px-4 py-2.5 text-right font-mono">{f.seasonal_index}x</td>
+                    <td className="px-4 py-2.5 text-right">{f.inflation_rate}%</td>
+                    <td className="px-4 py-2.5">{f.weather_condition}</td>
+                    <td className="px-4 py-2.5 text-[var(--text-muted)]">{f.local_event || "—"}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => setDeletingFactor(f)}
+                        className="p-1.5 rounded hover:bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--accent-rose)] cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -455,16 +666,27 @@ export function IntelligencePage({
               <option value="Other">Other</option>
             </select>
           </div>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            className="dtechel-input"
-            placeholder="Amount ($)"
-            value={expForm.amount}
-            onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })}
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              className="dtechel-input"
+              placeholder="Expense Amount ($)"
+              value={expForm.amount}
+              onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })}
+            />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              className="dtechel-input"
+              placeholder="Other Income ($)"
+              value={expForm.other_income}
+              onChange={(e) => setExpForm({ ...expForm, other_income: e.target.value })}
+            />
+          </div>
           <input
             className="dtechel-input"
             placeholder="Notes"
@@ -509,6 +731,106 @@ export function IntelligencePage({
               type="button"
               disabled={busy}
               onClick={handleDeleteExpense}
+              className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
+            >
+              {busy ? "Deleting..." : "Delete"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Add External Factor Modal */}
+      <Modal open={factorModal} title="Add External & Seasonal Factor" onClose={() => setFactorModal(false)}>
+        <form onSubmit={handleAddFactor} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="date"
+              required
+              className="dtechel-input"
+              value={factorForm.record_date}
+              onChange={(e) => setFactorForm({ ...factorForm, record_date: e.target.value })}
+            />
+            <select
+              className="dtechel-input"
+              value={factorForm.weather_condition}
+              onChange={(e) => setFactorForm({ ...factorForm, weather_condition: e.target.value })}
+            >
+              <option value="Normal">Normal</option>
+              <option value="Rainy">Rainy</option>
+              <option value="Dry">Dry</option>
+              <option value="Peak Heat">Peak Heat</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="number"
+              step="0.01"
+              className="dtechel-input"
+              placeholder="Seasonal Index (e.g. 1.2)"
+              value={factorForm.seasonal_index}
+              onChange={(e) => setFactorForm({ ...factorForm, seasonal_index: e.target.value })}
+            />
+            <input
+              type="number"
+              step="0.01"
+              className="dtechel-input"
+              placeholder="Inflation Rate (%)"
+              value={factorForm.inflation_rate}
+              onChange={(e) => setFactorForm({ ...factorForm, inflation_rate: e.target.value })}
+            />
+          </div>
+          <input
+            className="dtechel-input"
+            placeholder="Local Event (e.g. Back-to-School)"
+            value={factorForm.local_event}
+            onChange={(e) => setFactorForm({ ...factorForm, local_event: e.target.value })}
+          />
+          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={factorForm.is_holiday_season}
+              onChange={(e) => setFactorForm({ ...factorForm, is_holiday_season: e.target.checked })}
+            />
+            <span>Public Holiday / Peak Shopping Season</span>
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setFactorModal(false)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="btn-ember">
+              {busy ? "Saving..." : "Save Factor"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete External Factor Modal */}
+      <Modal
+        open={Boolean(deletingFactor)}
+        title="Delete External Factor"
+        onClose={() => setDeletingFactor(null)}
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">
+            Delete external factor for {deletingFactor?.year}-{deletingFactor?.month}?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeletingFactor(null)}
+              className="px-4 py-2 rounded-md border border-[var(--border-strong)] text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDeleteFactor}
               className="px-4 py-2 rounded-md bg-[var(--accent-rose)] text-white text-sm font-medium cursor-pointer"
             >
               {busy ? "Deleting..." : "Delete"}

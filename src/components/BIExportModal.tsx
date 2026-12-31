@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Download, ExternalLink } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileText } from "lucide-react";
 import { api } from "../api";
 import { Modal } from "./Modal";
 
@@ -26,6 +26,24 @@ export function BIExportModal({ open, onClose, businessId, year, month }: BIExpo
     month,
     format: "json",
   });
+  const powerBiBundleUrl = api.getBiExportUrl({
+    business_id: businessId ?? undefined,
+    year,
+    month,
+    format: "powerbi_bundle",
+  });
+  const lookerBundleUrl = api.getBiExportUrl({
+    business_id: businessId ?? undefined,
+    year,
+    month,
+    format: "looker_bundle",
+  });
+  const pdfUrl = api.getBiExportUrl({
+    business_id: businessId ?? undefined,
+    year,
+    month,
+    format: "pdf",
+  });
 
   function handleCopy(text: string) {
     navigator.clipboard.writeText(text);
@@ -33,24 +51,50 @@ export function BIExportModal({ open, onClose, businessId, year, month }: BIExpo
     setTimeout(() => setCopied(false), 2000);
   }
 
+  const scopeLabel = year && month ? `${year}-${String(month).padStart(2, "0")}` : year ? `Year ${year}` : "All Periods";
+
   return (
-    <Modal open={open} title="Generate Power BI / Looker Studio Dashboard" onClose={onClose}>
-      <div className="space-y-5 text-sm">
-        <p className="text-xs text-[var(--text-muted)]">
-          Export your live PostgreSQL records (filtered by selected year &amp; month) or connect directly via REST URL.
-        </p>
+    <Modal open={open} title="Export Dashboard" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <div className="flex items-center justify-between text-xs text-[var(--text-muted)] pb-1">
+          <span>Export format</span>
+          <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono">
+            {scopeLabel}
+          </span>
+        </div>
+
+        {/* PDF Report */}
+        <div className="p-3.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">PDF Report</div>
+            <div className="text-xs text-[var(--text-muted)]">KPI cards, charts, and top 5 tables</div>
+          </div>
+          <a
+            href={pdfUrl}
+            download="predictiq_dashboard_report.pdf"
+            className="btn-ember inline-flex items-center gap-1.5 text-xs shrink-0"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Download PDF</span>
+          </a>
+        </div>
 
         {/* Power BI */}
-        <div className="p-4 rounded-md bg-[var(--bg-panel)] border border-[var(--border-subtle)] space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-sm">Microsoft Power BI</span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-medium">
-              Web / CSV
-            </span>
+        <div className="p-3.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-subtle)] space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold text-sm">Power BI</div>
+              <div className="text-xs text-[var(--text-muted)]">Power Query (.pq) + CSV tables</div>
+            </div>
+            <a
+              href={powerBiBundleUrl}
+              download="predictiq_powerbi_dashboard.zip"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export .zip</span>
+            </a>
           </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            In Power BI Desktop, choose <strong>Get Data &rarr; Web</strong> and paste the live JSON feed URL, or import the CSV file.
-          </p>
           <div className="flex items-center gap-2">
             <input readOnly value={jsonUrl} className="dtechel-input font-mono text-[11px]" />
             <button
@@ -59,38 +103,41 @@ export function BIExportModal({ open, onClose, businessId, year, month }: BIExpo
               className="px-3 py-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-[var(--accent-emerald)]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? "Copied" : "Copy URL"}</span>
+              <span>{copied ? "Copied" : "Copy Feed"}</span>
             </button>
           </div>
         </div>
 
         {/* Looker Studio */}
-        <div className="p-4 rounded-md bg-[var(--bg-panel)] border border-[var(--border-subtle)] space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-sm">Google Looker Studio</span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-[#3b82f6]/15 text-[#3b82f6] font-medium">
-              CSV Upload
-            </span>
+        <div className="p-3.5 rounded-md bg-[var(--bg-panel)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm">Looker Studio</div>
+            <div className="text-xs text-[var(--text-muted)]">CSV dataset &amp; field schema</div>
           </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Download the formatted CSV dataset and upload it in Looker Studio via <strong>Create &rarr; Data Source &rarr; File Upload</strong>.
-          </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={lookerBundleUrl}
+              download="predictiq_looker_dashboard.zip"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>.zip</span>
+            </a>
             <a
               href={csvUrl}
               download="predictiq_bi_export.csv"
-              className="btn-ember inline-flex items-center gap-1.5 text-xs"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download BI CSV</span>
+              <span>CSV</span>
             </a>
             <a
               href="https://lookerstudio.google.com/"
               target="_blank"
               rel="noreferrer"
-              className="px-3.5 py-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-xs font-medium inline-flex items-center gap-1.5"
             >
-              <span>Open Looker Studio</span>
+              <span>Open</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>

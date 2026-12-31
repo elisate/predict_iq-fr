@@ -36,8 +36,10 @@ export function ForecastPage({
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [outcomeFilter, setOutcomeFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"branch" | "product">("branch");
   const [page, setPage] = useState(1);
   const [horizon, setHorizon] = useState<"monthly" | "weekly">("monthly");
+  const [forecastMode, setForecastMode] = useState<"auto" | "ml" | "formula">("ml");
   const [targetYear, setTargetYear] = useState<string>("");
   const [targetMonth, setTargetMonth] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,7 @@ export function ForecastPage({
           year: targetYear ? Number(targetYear) : undefined,
           month: targetMonth ? Number(targetMonth) : undefined,
           horizon,
+          mode: forecastMode,
         }),
       ]);
       setBranches(bRes.branches);
@@ -69,7 +72,7 @@ export function ForecastPage({
     if (selectedBusinessId) {
       loadForecast(selectedBusinessId);
     }
-  }, [selectedBusinessId, branchFilter, horizon]);
+  }, [selectedBusinessId, branchFilter, horizon, forecastMode]);
 
   async function handleRetrain() {
     if (!selectedBusinessId) return;
@@ -134,29 +137,55 @@ export function ForecastPage({
         onRetrain={handleRetrain}
         busy={busy}
         actions={
-          <div className="flex rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] p-0.5 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setHorizon("monthly")}
-              className={`px-3 py-1.5 rounded transition cursor-pointer ${
-                horizon === "monthly"
-                  ? "bg-[var(--accent-ember)] text-[#faf8f4]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Next Month
-            </button>
-            <button
-              type="button"
-              onClick={() => setHorizon("weekly")}
-              className={`px-3 py-1.5 rounded transition cursor-pointer ${
-                horizon === "weekly"
-                  ? "bg-[var(--accent-ember)] text-[#faf8f4]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Weekly
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] p-0.5 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setForecastMode("ml")}
+                className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                  forecastMode === "ml"
+                    ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                ML Prediction
+              </button>
+              <button
+                type="button"
+                onClick={() => setForecastMode("formula")}
+                className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                  forecastMode === "formula"
+                    ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Formula Report
+              </button>
+            </div>
+            <div className="flex rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] p-0.5 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setHorizon("monthly")}
+                className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                  horizon === "monthly"
+                    ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Next Month
+              </button>
+              <button
+                type="button"
+                onClick={() => setHorizon("weekly")}
+                className={`px-3 py-1.5 rounded transition cursor-pointer ${
+                  horizon === "weekly"
+                    ? "bg-[var(--accent-ember)] text-[#faf8f4]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Weekly
+              </button>
+            </div>
           </div>
         }
       />
@@ -169,6 +198,45 @@ export function ForecastPage({
       {error && (
         <div className="p-3 rounded-md border border-[var(--accent-rose)]/30 bg-[var(--accent-rose)]/10 text-[var(--accent-rose)] text-sm">
           {error}
+        </div>
+      )}
+
+      {prediction && (
+        <div className="dtechel-card p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium border ${
+                prediction.prediction_mode === "mathematical_analytics"
+                  ? "bg-[var(--accent-amber)]/10 text-[var(--accent-amber)] border-[var(--accent-amber)]/30"
+                  : "bg-[var(--accent-emerald)]/10 text-[var(--accent-emerald)] border-[var(--accent-emerald)]/30"
+              }`}
+            >
+              {prediction.prediction_mode === "mathematical_analytics"
+                ? `Formula Analytics (WMA · ${prediction.months_recorded ?? 0}/${prediction.months_needed_for_ml ?? 6} months)`
+                : `ML Forecast (${prediction.model_version}) · ${prediction.months_recorded ?? 0} months`}
+            </span>
+            <span className="text-[var(--text-muted)]">
+              {(prediction.months_recorded ?? 0) >= (prediction.months_needed_for_ml ?? 6)
+                ? "Dataset ready for Best Fit retraining."
+                : "Keep recording transactions to grow your dataset for higher ML accuracy (6+ months recommended)."}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 min-w-[160px]">
+            <div className="flex-1 h-2 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden">
+              <div
+                className="h-full bg-[var(--accent-emerald)] transition-all"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(((prediction.months_recorded ?? 0) / (prediction.months_needed_for_ml ?? 6)) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              {prediction.months_recorded ?? 0}/{prediction.months_needed_for_ml ?? 6}m
+            </span>
+          </div>
         </div>
       )}
 
@@ -372,7 +440,34 @@ export function ForecastPage({
             </div>
           </div>
 
-          <div className="dtechel-card overflow-hidden">
+          {/* Switch Tabs: By Branch | By Product */}
+          <div className="flex gap-1 border-b border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setActiveTab("branch")}
+              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer ${
+                activeTab === "branch"
+                  ? "border-[var(--accent-ember)] text-[var(--text-primary)]"
+                  : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              By Branch ({prediction.branch_summaries.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("product")}
+              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer ${
+                activeTab === "product"
+                  ? "border-[var(--accent-ember)] text-[var(--text-primary)]"
+                  : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              By Product ({filteredProducts.length})
+            </button>
+          </div>
+
+          {activeTab === "branch" ? (
+            <div className="dtechel-card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
               <h2 className="text-sm font-semibold">By Branch ({prediction.target_label || prediction.target_period})</h2>
               <span className="text-xs text-[var(--text-muted)] font-mono">{prediction.model_version}</span>
@@ -433,12 +528,12 @@ export function ForecastPage({
               </table>
             </div>
           </div>
-
-          <div className="dtechel-card overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
-              <h2 className="text-sm font-semibold">By Product</h2>
-              <span className="text-xs text-[var(--text-muted)]">{filteredProducts.length}</span>
-            </div>
+          ) : (
+            <div className="dtechel-card overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                <h2 className="text-sm font-semibold">By Product</h2>
+                <span className="text-xs text-[var(--text-muted)]">{filteredProducts.length}</span>
+              </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm tabular-nums">
                 <thead className="bg-[var(--bg-panel)] text-[var(--text-muted)] text-xs uppercase border-b border-[var(--border-subtle)]">
@@ -495,7 +590,8 @@ export function ForecastPage({
               </table>
             </div>
             <Pagination totalItems={filteredProducts.length} currentPage={page} onPageChange={setPage} />
-          </div>
+            </div>
+          )}
         </>
       ) : (
         <div className="dtechel-card p-8 text-center text-sm text-[var(--text-muted)]">
